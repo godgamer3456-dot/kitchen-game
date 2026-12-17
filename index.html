@@ -148,11 +148,12 @@ solid(rbox(5,.04,3.5,.015),0x15161a,0,.18,0,.3,.08);                  // glass t
 solid(Cyl(1.05,1.15,.12),0x55585f,0,.24,0,.8,.35); solid(Cyl(.55,.6,.14),0x222222,0,.3,0,.6,.5);
 for(let i=0;i<4;i++){const a=i*Math.PI/2+.785;const g=solid(rbox(1.2,.14,.16,.04),0x17171a,Math.cos(a)*1.45,.5,Math.sin(a)*1.45,.7,.45,grate);g.rotation.y=-a;solid(Cyl(.08,.1,.3),0x17171a,Math.cos(a)*1.95,.33,Math.sin(a)*1.95,.7,.45,grate)}
 [-1.6,-.8,.8,1.6].forEach(x=>{const k=solid(Cyl(.2,.23,.22),0x1c1c20,x,0,2.04,.5,.3);k.rotation.x=1.57;solid(Box(.04,.18,.04),0xffffff,x,0,2.17)});
+const crates=[];
 [-4.8,4.8].forEach((x,n)=>{                                            // cabinets and crates
   solid(rbox(2.4,2,.9,.08),n?0x8a5230:0x2f6f73,x,4,-3.1,0,.35);
   [-.55,.55].forEach(dx=>{solid(rbox(1,1.75,.08,.03),n?0xa3653d:0x3d8a8f,x+dx,4,-2.62,0,.3);solid(rbox(.07,.5,.08,.02),0xd4af37,x+dx*.35,4,-2.54,1,.25)});
   solid(rbox(1.6,.55,1.4,.06),0x9b6a3c,x,.1,.9,0,.7);
-  for(let i=0;i<9;i++){const v=solid(rough(Ball(.24),.04),n?0xc81d1d:0xc9892f,x-.45+(i%3)*.45,.45,.5+(i/3|0)*.4,0,.35);v.scale.y=.85}
+  crates.push([x,n]);
 });
 [[-3.6,0xd62828,-.4],[-2.9,0xf4a300,-2.4],[3,0x2a9d8f,-2.4],[3.7,0x7b2cbf,-.5]].forEach(([x,c,z])=>{   // storage boxes
   solid(rbox(.62,.8,.62,.1),c,x,.23,z,.6,.3);solid(rbox(.68,.14,.68,.05),0xd9dde3,x,.7,z,.9,.2);solid(Box(.4,.28,.02),0xfff6dd,x,.25,z+.32)});
@@ -181,27 +182,23 @@ function drop(color,name){
   const is=l=>l.split(',').includes(name);
   const liquid=is('Water,Milk,Ghee,Butter,Curd,Batter,Cream,Sugar syrup,Lemon juice'), grain=is('Rice,Sugar,Salt,Poha,Flour,Khoya,Semolina,Cumin'), leaf=is('Tea leaves,Curry leaves,Coriander,Spinach'), cube=is('Mango,Carrot,Potato,Paneer,Ginger');
   pourShow(color,liquid); if(liquid)return;
-  const n=grain?60:25;
+  const n=grain?60:['Cauliflower','Spinach','Paneer','Capsicum'].includes(name)?14:22;
   for(let i=0;i<n;i++){
-    const a=Math.random()*6.28, r=Math.sqrt(Math.random())*1.2;
-    const geo=cube?rbox(.24,.2,.24,.06):name==='Onion'?new THREE.TorusGeometry(.16,.035,6,16,4):name==='Saffron'?Cyl(.015,.025,.3):Ball(grain?.065:liquid?.1:.17);
-    const m=mesh(cube||name==='Onion'?geo:rough(geo,.14),color,Math.cos(a)*r,3+Math.random()*1.5,Math.sin(a)*r,pan);
-    if(leaf)m.scale.set(1.2,.15,.6); if(grain)m.scale.set(2,.8,.8); if(liquid){m.scale.y=.3;m.material.roughness=.1}
-    m.rotation.set(name==='Onion'||name==='Saffron'?1.57:0,Math.random()*6,0);
-    m.userData={v:0,floor:.24+Math.random()*.08}; bits.push(m);
+    const a=Math.random()*6.28, r=Math.sqrt(Math.random())*1.2, m=piece(name,color);
+    m.position.set(Math.cos(a)*r,3+Math.random()*1.5,Math.sin(a)*r); m.rotation.y=Math.random()*6; pan.add(m);
+    m.userData={v:0,floor:.3+Math.random()*.1}; bits.push(m);
   }
 }
 function clearFood(){
   bits.forEach(b=>pan.remove(b)); bits=[]; food.visible=spoon.visible=false; pan.visible=true; counterTop.clear(); resetGear(); view='kitchen'; onBoard=false; job++; shipping=false; wet=false; op=null; board3d.visible=false; counterTop.visible=true; pourT=0; ride=0; served.position.x=0;
-  served.clear();
+  served.clear(); served.position.set(0,0,0); served.userData.parcel=false; boy.visible=false;
 }
 const PLATES=['Steel thali','Banana leaf','Copper thali','Blue ceramic'],FLAMES=[['Blue gas',0x1f6fff,0x7fe0ff],['Wood fire',0xff4a00,0xffc21a],['Festival',0x8a2be2,0xff4fd8]],STIRS=['Circle','Zigzag','Figure 8'];
 let plateStyle=0, flameStyle=0, stirStyle=0, bowls=[];
 const counterTop=new THREE.Group();scene.add(counterTop);
 function prep(d){d.items.forEach(([name,c],i)=>{const g=new THREE.Group();g.position.set((i-(d.items.length-1)/2)*.8,-.17,2.6);counterTop.add(g);bowls[i]=g;
-  const w=mesh(new THREE.LatheGeometry([[0,0],[.22,0],[.35,.24],[.38,.25]].map(q=>new THREE.Vector2(q[0],q[1])),32),0xd8dbe0,0,0,0,g);Object.assign(w.material,{map:null,bumpMap:null,metalness:.9,roughness:.25,side:THREE.DoubleSide});
-  mesh(Cyl(.29,.22,.1),c,0,.13,0,g);
-  for(let k=0;k<9;k++){const a=k*2.4,r=Math.sqrt(k/9)*.23;mesh(rough(Ball(.075),.15),c,Math.cos(a)*r,.21,Math.sin(a)*r,g)}})}
+  if(WHOLE[name]||name==='Paneer'){const pl=solid(Cyl(.37,.33,.04),0xd8dbe0,0,.02,0,.9,.25,g)}
+  const item=ingredient(name,c);item.position.y=WHOLE[name]?.04:0;g.add(item)})}
 function extras(){const sweet=dish.look==='balls'||/halwa|Kheer|lassi|chai/.test(dish.name);
   if(sweet)for(let i=0;i<10;i++){const a=i*.63,m=mesh(Ball(.1),0xe0406a,Math.cos(a)*1.9,.62,Math.sin(a)*1.9,served);m.scale.set(1.2,.15,.8);m.rotation.y=i}
   else{const l=mesh(new THREE.SphereGeometry(.3,24,12,0,2),0xf4e03a,-1.3,.65,-1.2,served);l.material.side=THREE.DoubleSide;const c=mesh(Cyl(.03,.11,.8),0x2f8f2a,1.3,.66,-1.2,served);c.rotation.set(0,.7,1.57)}}
@@ -327,13 +324,14 @@ function runOp(type,it,finished){
   const colour=it[1];
   if(type==='chop'){
     box.innerHTML='<p><b>Chop the '+it[0].toLowerCase()+'!</b> Cut when the needle is in the green.</p><div class="meter"><i class="good" style="left:38%;width:24%"></i><i id="nd" style="width:7px;background:#fff"></i></div><p id="cuts">Cuts 0 of 4</p>';
-    veg.clear(); const pieces=[]; for(let i=0;i<5;i++){const m=solid(rough(Ball(.3),.08),colour,(i-2)*.2,.3,0,0,.45,veg);m.scale.set(.5,1,1);pieces.push(m)}
+    veg.clear(); const whole=ingredient(it[0],colour); whole.position.y=.08; whole.scale.setScalar(1.45); veg.add(whole);
     counterTop.visible=false; board3d.visible=true; knife.position.set(-.7,.55,0);
     let cuts=0,good=0;
     op={type,t:0,pos:0,
       tick(dt){this.t+=dt;this.pos=Math.abs((this.t*.85)%2-1);const n=$('nd');if(n)n.style.left='calc('+this.pos*100+'% - 3px)'},
       act(){const hit=this.pos>.36&&this.pos<.64;if(hit)good++;cuts++;chopT=.22;
-        const x=-.3+(cuts-1)*.2;knife.position.x=x;pieces.forEach(m=>{if(m.position.x>x)m.position.x+=.09;else m.position.x-=.03});
+        const x=.4-(cuts-1)*.24;knife.position.x=x;whole.scale.setScalar(1.45*(1-cuts*.22));whole.position.x=-cuts*.13;whole.visible=cuts<4;
+        for(let k=0;k<3;k++){const s=piece(it[0],colour);s.position.set(x+.1+Math.random()*.2,.16+Math.random()*.06,(k-1)*.3);s.rotation.y=Math.random()*6;veg.add(s)}
         burst(x,.45,2.65,colour,10,2);beep(hit?600+cuts*80:220);$('cuts').textContent='Cuts '+cuts+' of 4'+(hit?' · Clean cut!':' · A bit rough');
         if(cuts===4){op.done=true;setTimeout(()=>end(good*5,good===4?'Chef knife skills!':'Chopped'),350)}}};
     button('🔪 Chop',()=>{if(op&&!op.done)op.act()},box);
@@ -493,7 +491,7 @@ function ready(stars){
   list.forEach(n=>button(n,()=>pack(n,stars),g));
 }
 function parcel(n){
-  served.clear(); const add=(geo,c,y,metal=0)=>{const m=mesh(geo,c,0,y,0,served);Object.assign(m.material,{map:null,bumpMap:null,metalness:metal,roughness:.35});return m};
+  served.clear(); served.rotation.set(0,0,0); served.position.set(0,PY,PZ); served.userData.parcel=true; grip=GRIP[n]||[1.4,.9]; const add=(geo,c,y,metal=0)=>{const m=mesh(geo,c,0,y,0,served);Object.assign(m.material,{map:null,bumpMap:null,metalness:metal,roughness:.35});return m};
   if(n==='Sealed cup'){add(Cyl(.8,.6,1.6),0xf4e2c6,1.2);add(Cyl(.86,.86,.18),0x6b3f22,2.1)}
   else if(n==='Flask'){add(Cyl(.65,.65,2),0xc9ced6,1.4,.9);add(Cyl(.4,.5,.5),0xd6176e,2.65)}
   else if(n==='Leak-proof tub'){add(Cyl(1.3,1.1,1.1),0xf5f5f5,1);add(Cyl(1.4,1.4,.2),0xd62828,1.65)}
@@ -524,27 +522,164 @@ function deliver(stars,best,fine){
       if(!shown){shown=true;const g=screen('<p>📦 Parcel is waiting. All delivery boys are out.</p><p>Next one back in <b id="sec"></b> seconds.</p>');button('Hire a boy (150 coins)',hire,g);button('🏠 Home (cancel order)',home,g)}
       $('sec').textContent=Math.ceil((Math.min(...crew)-Date.now())/1000); setTimeout(go,500); return;
     }
-    crew[i]=Date.now()+45000; dhand.position.x=-7; ride=1; screen('<p>🧑 Delivery boy '+(i+1)+' is at the pickup window…</p>');
-    setTimeout(()=>{if(token!==job)return; ride=2; beep(360); screen('<p>🛵 Parcel received. Out for delivery…</p>');
+    crew[i]=Date.now()+45000; rideT=0; ride=1; screen('<p>🧑 Delivery boy '+(i+1)+' is coming to the counter…</p>');
+    setTimeout(()=>{if(token!==job)return; rideT=0; ride=2; beep(360); screen('<p>🤲 He has the parcel. Out for delivery…</p>');
       setTimeout(()=>{if(token!==job)return;
         const pay=stars*20+(best?40:fine?20:0)+(o.added===o.extra?15:0); coins+=pay-15; const bonus=reward(fine&&best&&stars===3); day++; save(); beep(900); shipping=false; drawPhone();
         const g=screen('<div class="msg"><b>'+o.who+'</b><br>'+(!fine?'The parcel leaked on the way!':!best?'Good food, but I asked for a different parcel.':stars===3?'Wah! Tasty and packed just right.':'Nice, but it tasted a little burnt.')+'</div><h1>'+'⭐'.repeat(Math.max(1,stars-(fine?0:1)))+'</h1><p>Order '+pay+' coins, salary −15, bonus '+bonus+', combo x'+combo+'. Total '+coins+'</p>');
         button('Next order',ring,g); button('Hire a boy (150)',hire,g); button('🏠 Home',home,g);
-      },2200)},2200);
+      },3100)},2400);
   })();
 }
 // Hands
-function makeHand(parent,sleeve=0xfafafa){const h=new THREE.Group();parent.add(h);const skin=0xc68a62;
-  const part=(geo,x,y,z,c=skin,r=.55)=>{const m=mesh(geo,c,x,y,z,h);Object.assign(m.material,{map:null,bumpMap:null,roughness:r});return m};
-  part(rbox(.48,.5,.26,.12),0,0,0);
-  for(let i=0;i<4;i++){const x=-.18+i*.12,l=i===0||i===3?.9:1;
-    part(Ball(.066),x,-.23,.03);part(Cyl(.062,.056,.22*l),x,-.33,.07).rotation.x=-.4;part(Ball(.056),x,-.43*l,.11);
-    part(Cyl(.055,.048,.18*l),x,-.49*l,.18).rotation.x=-1;part(Ball(.048),x,-.53*l,.25);part(Ball(.033),x,-.5*l,.28,0xe9b8a4,.2)}
-  part(Cyl(.075,.09,.26),-.29,-.04,.08).rotation.z=-.9;part(Cyl(.06,.07,.22),-.38,-.2,.16).rotation.x=-.8;part(Ball(.06),-.39,-.28,.23);
-  part(Cyl(.17,.22,.4),0,.42,0);part(Cyl(.26,.26,.18),0,.68,0,sleeve);part(Cyl(.25,.33,1),0,1.25,0,sleeve);
-  [1,1.3].forEach(y=>part(Ball(.045),0,y,.29,0x222222,.2));
-  return h}
-const cookHand=makeHand(spoon); cookHand.position.set(0,1.75,-.1); cookHand.scale.setScalar(.8);
+// ---------- Real-world ingredient models ----------
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+function deform(geo,fn){const p=geo.attributes.position,v=V();for(let i=0;i<p.count;i++){v.set(p.getX(i),p.getY(i),p.getZ(i));fn(v);p.setXYZ(i,v.x,v.y,v.z)}geo.computeVertexNormals();return geo}
+const part=(g,geo,c,x=0,y=0,z=0,r=.45,metal=0)=>solid(geo,c,x,y,z,metal,r,g);
+const oval=(g,c,x,y,z,sx,sy,sz,r)=>{const m=part(g,Ball(1),c,x,y,z,r);m.scale.set(sx,sy,sz);return m};
+const lathePts=pts=>new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),32);
+function paint(m,base,draw){m.material.color.set(0xffffff);m.material.map=tex(g=>{g.fillStyle=base;g.fillRect(0,0,256,256);draw(g)},1,1)}
+const dots=(g,n,c,s)=>{g.fillStyle=c;for(let i=0;i<n;i++){g.beginPath();g.arc(Math.random()*256,Math.random()*256,Math.random()*s+.5,0,7);g.fill()}};
+function leaf(g,c,x,y,z,len,ry,tilt){const m=part(g,deform(Ball(1),v=>{v.y*=.12;v.x*=.5*(1-v.z*v.z*.3);v.y+=Math.abs(v.x)*.25+v.z*v.z*.12}),c,x,y,z,.55);m.scale.setScalar(len);m.rotation.set(tilt||0,ry,0);return m}
+const lobed=(n,depth)=>v=>{const a=Math.atan2(v.z,v.x),k=1+depth*Math.cos(a*n)*(1-v.y*v.y/(v.lengthSq()||1));v.x*=k;v.z*=k};
+const WHOLE={
+ Tomato(g){part(g,deform(Ball(.27),v=>{lobed(6,.05)(v);const d=Math.hypot(v.x,v.z)/.27;v.y*=.82;if(d<.45)v.y-=Math.sign(v.y)*(.45-d)*.09}),0xd8231b,0,.21,0,.18);
+   for(let i=0;i<6;i++){const a=i*1.047;leaf(g,0x3d7a28,Math.cos(a)*.08,.405,Math.sin(a)*.08,.1,-a+1.5708,.1)}
+   part(g,Cyl(.018,.028,.1),0x4f7f2c,0,.45,0).rotation.z=.25},
+ Onion(g){const m=part(g,lathePts([[0,0],[.13,.02],[.25,.11],[.28,.22],[.23,.34],[.12,.42],[.045,.48],[.02,.56],[0,.57]]),0xa23b72,0,0,0,.3);
+   paint(m,'#9e3a6c',c=>{for(let x=0;x<256;x+=9){c.strokeStyle='rgba(255,215,235,'+(.15+Math.random()*.35)+')';c.lineWidth=1+Math.random()*2;c.beginPath();c.moveTo(x,0);c.lineTo(x+Math.random()*6-3,256);c.stroke()}});
+   for(let i=0;i<9;i++){const a=i*.7;part(g,Cyl(.004,.006,.09),0xd9c79a,Math.cos(a)*.05,.005,Math.sin(a)*.05,.9).rotation.set(Math.sin(a)*1.2,0,-Math.cos(a)*1.2)}},
+ Potato(g){const m=part(g,deform(Ball(.25),v=>{v.multiplyScalar(1+.07*Math.sin(v.x*17+v.y*9)*Math.cos(v.z*13));v.x*=1.3;v.y*=.8}),0xb98a52,0,.2,0,.85);
+   paint(m,'#bd8f56',c=>{dots(c,500,'rgba(90,55,25,.35)',2);dots(c,14,'rgba(70,40,15,.8)',4)})},
+ Carrot(g){const c=new THREE.Group();g.add(c);c.position.y=.1;c.rotation.z=1.5708;
+   part(c,deform(lathePts([[0,-.42],[.025,-.39],[.06,-.2],[.09,.05],[.11,.28],[.09,.34],[0,.35]]),v=>{const k=1+.05*Math.sin(v.y*70);v.x*=k;v.z*=k}),0xee6a12,0,0,0,.6);
+   [-.45,0,.45].forEach((a,i)=>{part(c,Cyl(.012,.018,.22),0x4f8a2e,Math.sin(a)*-.08,.44,(i-1)*.03).rotation.z=a;leaf(c,0x3f8f2f,Math.sin(a)*-.15,.56,(i-1)*.04,.09,a,1.3)})},
+ Capsicum(g){part(g,deform(Ball(.25),v=>{lobed(4,.13)(v);v.y*=1.12;if(v.y>.2)v.y-=(.13-Math.min(.13,Math.hypot(v.x,v.z)))*.6}),0x2e8b22,0,.27,0,.2);
+   part(g,Cyl(.03,.045,.15),0x55752a,0,.53,0).rotation.z=.3},
+ Ginger(g){[[0,.1,0,.2,.1,.12],[.2,.1,.05,.12,.08,.09],[-.18,.11,-.04,.13,.085,.09],[.06,.17,.09,.07,.1,.07],[-.08,.18,-.08,.06,.09,.06],[.29,.11,.09,.06,.05,.05]].forEach(a=>oval(g,0xc9a06a,...a,.8));
+   [-.06,.08,.2].forEach(x=>part(g,new THREE.TorusGeometry(.095,.006,6,20),0x9a7446,x,.1,0,.9).rotation.y=1.5708)},
+ 'Lemon juice'(g){const m=part(g,deform(Ball(.2),v=>{const k=Math.abs(v.x)/.2;v.x*=1.3+Math.pow(k,8)*.18}),0xf5d81c,-.05,.19,0,.4);
+   paint(m,'#f5d61a',c=>dots(c,900,'rgba(190,150,0,.35)',1.5));
+   const h=part(g,Cyl(.17,.17,.05),0xf9ee9a,.22,.09,.2,.3);h.rotation.x=1.15;
+   const ring=part(g,new THREE.TorusGeometry(.17,.022,8,28),0xf2cd10,.22,.09,.2,.4);ring.rotation.x=-.42},
+ Mango(g){const m=part(g,deform(Ball(.27),v=>{v.x*=1.15+.2*v.y;v.z*=.82;v.x+=v.y*v.y*.5;v.y*=1.05}),0xffa41a,0,.27,0,.3);
+   paint(m,'#ffb21f',c=>{const r=c.createLinearGradient(0,0,0,256);r.addColorStop(0,'rgba(214,40,20,.75)');r.addColorStop(.55,'rgba(255,190,30,0)');r.addColorStop(1,'rgba(120,160,30,.6)');c.fillStyle=r;c.fillRect(0,0,256,256);dots(c,250,'rgba(120,70,0,.25)',1.5)});
+   part(g,Cyl(.015,.02,.09),0x5a4320,.03,.57,0);leaf(g,0x2f7d32,.14,.57,0,.14,1.57,-.2)},
+ Cauliflower(g){for(let i=0;i<26;i++){const a=i*2.4,r=Math.sqrt(i/26)*.21;part(g,rough(Ball(.075),.22),0xf6eed2,Math.cos(a)*r,.3-r*r*2.2,Math.sin(a)*r,.9)}
+   for(let i=0;i<7;i++){const a=i*.9;leaf(g,i%2?0x4f8a35:0x6aa344,Math.cos(a)*.22,.15,Math.sin(a)*.22,.22,-a+1.57,-.75)}},
+ Spinach(g){for(let i=0;i<9;i++){const a=i*.72;part(g,Cyl(.012,.014,.26),0x7fae4a,Math.cos(a)*.05,.12,Math.sin(a)*.05).rotation.set(Math.sin(a)*.5,0,-Math.cos(a)*.5);leaf(g,i%2?0x1f5c1c:0x2f7a26,Math.cos(a)*.16,.26+(i%3)*.04,Math.sin(a)*.16,.19,-a+1.57,-.35)}},
+ Coriander(g){for(let i=0;i<11;i++){const a=i*2.4,r=.04+i*.014,x=Math.cos(a)*r,z=Math.sin(a)*r;part(g,Cyl(.008,.01,.3),0x6fa83f,x*.6,.15,z*.6).rotation.set(z*2,0,-x*2);for(let k=0;k<4;k++)leaf(g,0x3f9a3a,x+Math.cos(k*1.6)*.05,.31+(k%2)*.02,z+Math.sin(k*1.6)*.05,.065,k*1.6,-.2)}},
+ 'Curry leaves'(g){[-.16,.02,.18].forEach((z,n)=>{part(g,Cyl(.008,.01,.6),0x4f7f2c,0,.06+n*.02,z).rotation.z=1.5708;for(let i=0;i<6;i++){const x=-.24+i*.095;[-1,1].forEach(s=>leaf(g,(i+n)%2?0x25631f:0x2f7d32,x,.065+n*.02,z+s*.055,.072,s>0?.5:2.64,0))}})}
+};
+// heap of small things
+function heap(g,n,c,make,rad=.27){for(let i=0;i<n;i++){const a=i*2.4,r=Math.sqrt((i+.5)/n)*rad,m=make(g,c,Math.cos(a)*r,.05+(1-r/rad)*.14+Math.random()*.025,Math.sin(a)*r);m.rotation.y=Math.random()*6}}
+const grainOf=(sx,sy,sz,r=.6)=>(g,c,x,y,z)=>oval(g,c,x,y,z,sx,sy,sz,r);
+const kidney=(g,c,x,y,z)=>{const m=part(g,deform(Ball(1),v=>{v.x*=1.6;v.z=v.z*.95+v.x*v.x*.16-.2}),c,x,y,z,.2);m.scale.setScalar(.042);return m};
+const cardamom=(g,c,x,y,z)=>{const m=part(g,deform(Ball(1),v=>{lobed(3,.14)(v);v.y*=1.9}),c,x,y,z,.7);m.scale.setScalar(.034);m.rotation.z=1.4;return m};
+const thread=(g,c,x,y,z)=>{const m=part(g,Cyl(.006,.012,.17),c,x,y,z,.6);m.rotation.z=1.2+Math.random()*.7;return m};
+const cubeOf=(s)=>(g,c,x,y,z)=>{const m=part(g,rbox(s,s*.8,s,s*.12),c,x,y+.03,z,.5);return m};
+const bowlOf=g=>{const w=part(g,lathePts([[0,0],[.22,0],[.34,.2],[.38,.23]]),0xd8dbe0,0,0,0,.22,.9);w.material.side=THREE.DoubleSide};
+const jug=(g,c,glass)=>{const w=part(g,lathePts([[0,0],[.19,0],[.22,.05],[.2,.36],[.23,.46]]),glass?0xcfefff:0xd5dae0,0,0,0,.08,glass?.2:.9);w.material.side=THREE.DoubleSide;if(glass){w.material.transparent=true;w.material.opacity=.35}
+  part(g,Cyl(.2,.19,.32),c,0,.18,0,.08);part(g,new THREE.TorusGeometry(.12,.025,8,24),0xd5dae0,.26,.26,0,.2,.9)};
+const HEAPS={Rice:[110,grainOf(.04,.012,.012)],Sugar:[90,(g,c,x,y,z)=>part(g,Box(.035,.035,.035),c,x,y,z,.15)],Salt:[110,grainOf(.018,.018,.018,.2)],Poha:[80,grainOf(.045,.008,.032)],
+ Flour:[60,grainOf(.065,.035,.065,1)],Khoya:[45,grainOf(.07,.05,.07,.95)],Semolina:[150,grainOf(.017,.014,.017,.9)],Dal:[120,grainOf(.028,.013,.028)],Cumin:[110,grainOf(.038,.01,.01,.8)],
+ 'Tea leaves':[120,grainOf(.035,.012,.014,.9)],Peas:[46,grainOf(.048,.048,.048,.3)],Chickpeas:[46,(g,c,x,y,z)=>{const m=part(g,deform(Ball(.052),v=>{if(v.y>.03)v.y*=1.25;v.x*=1.05}),c,x,y,z,.7);return m}],
+ 'Kidney beans':[34,kidney],Peanuts:[34,grainOf(.065,.04,.042,.55)],Cardamom:[30,cardamom],Saffron:[60,thread],Paneer:[14,cubeOf(.13)]};
+const DRINKS={Water:[0x9ad8ff,1],Milk:[0xfffaf0],Batter:[0xfff1cf],Cream:[0xfff8ee],Curd:[0xfffdf5],'Sugar syrup':[0xe89b2d,1]};
+function ingredient(name,color){
+  const g=new THREE.Group();
+  if(WHOLE[name])WHOLE[name](g);
+  else if(DRINKS[name])jug(g,DRINKS[name][0],DRINKS[name][1]);
+  else if(name==='Ghee'){part(g,Cyl(.2,.2,.34),0xf2b815,0,.17,0,.08);part(g,Cyl(.21,.21,.06),0xd4af37,0,.37,0,.25,1);part(g,Cyl(.205,.205,.11),0xfff3d0,0,.17,0,.7)}
+  else if(name==='Butter'){part(g,rbox(.5,.05,.34,.02),0xf4f1e6,0,.03,0,.3);part(g,rbox(.36,.17,.22,.03),0xffe27a,0,.14,0,.35);part(g,rbox(.07,.17,.22,.02),0xffe27a,.27,.14,0,.35).rotation.z=-.35}
+  else{const h=HEAPS[name]||[80,grainOf(.03,.02,.03)];bowlOf(g);const in_=new THREE.Group();in_.position.y=.07;g.add(in_);
+    if(name!=='Paneer')oval(in_,color,0,.07,0,.27,.07,.27,.8);
+    heap(in_,h[0],color,h[1],.27)}
+  return g;
+}
+// cut pieces that land in the pan
+function piece(name,color){
+  const g=new THREE.Group(), flat=(c,r,h)=>part(g,Cyl(r,r,h),c,0,0,0,.4);
+  if(name==='Onion'){[.15,.105,.06].forEach((r,i)=>{const m=part(g,new THREE.TorusGeometry(r,.017,6,20,3.5),i%2?0xf6e3ef:0xb0477f,0,0,0,.25);m.rotation.x=1.5708})}
+  else if(name==='Tomato'){part(g,deform(Ball(.17),v=>{v.x=Math.abs(v.x);v.y*=.5}),0xd8231b,-.07,0,0,.2);oval(g,0xf0583c,-.07,.0,0,.012,.07,.15,.25);for(let i=0;i<5;i++)oval(g,0xf7d774,-.082,(i%2-.5)*.04,(i-2)*.045,.012,.012,.018,.3)}
+  else if(name==='Carrot'){flat(0xee6a12,.12,.07);flat(0xf9a13a,.055,.074)}
+  else if(name==='Potato'){part(g,rbox(.2,.17,.2,.04),0xf4d37a,0,0,0,.6);part(g,Box(.19,.02,.19),0xb98a52,0,.09,0,.8)}
+  else if(name==='Capsicum'){const m=part(g,new THREE.TorusGeometry(.17,.035,8,16,1.8),0x2e8b22,0,0,0,.25);m.rotation.x=1.5708}
+  else if(name==='Mango'){part(g,rbox(.2,.17,.2,.05),0xffa41a,0,0,0,.3)}
+  else if(name==='Cauliflower'){part(g,Cyl(.035,.05,.12),0xd9e3b4,0,-.04,0,.7);for(let i=0;i<7;i++){const a=i*2.4,r=i?.075:0;part(g,rough(Ball(.065),.2),0xf6eed2,Math.cos(a)*r,.05,Math.sin(a)*r,.9)}}
+  else if(name==='Ginger'){part(g,rbox(.17,.05,.07,.015),0xe2c27e,0,0,0,.7)}
+  else if(name==='Paneer'){part(g,rbox(.25,.2,.25,.04),0xfff4d6,0,0,0,.6);part(g,Box(.18,.012,.18),0xe0a84e,0,.103,0,.6)}
+  else if(['Spinach','Coriander','Curry leaves','Tea leaves'].includes(name)){leaf(g,name==='Tea leaves'?0x3a2416:color,0,0,0,name==='Spinach'?.19:name==='Coriander'?.09:.12,0,0)}
+  else if(name==='Kidney beans'){kidney(g,color,0,0,0).scale.setScalar(.07)}
+  else if(name==='Chickpeas'){part(g,deform(Ball(.085),v=>{if(v.y>.05)v.y*=1.25}),color,0,0,0,.7)}
+  else if(name==='Peas'){oval(g,color,0,0,0,.075,.075,.075,.3)}
+  else if(name==='Peanuts'){oval(g,color,0,0,0,.11,.07,.07,.55)}
+  else if(name==='Cardamom'){cardamom(g,color,0,0,0).scale.setScalar(.06)}
+  else if(name==='Saffron'){thread(g,color,0,0,0)}
+  else oval(g,color,0,0,0,name==='Rice'?.13:.055,.04,.045,.6);
+  return g;
+}
+// ---------- Realistic hands and delivery boy ----------
+const UP=V(0,1,0);
+function limb(g,a,b,r1,r2,c,rough_=.6){const d=V().subVectors(b,a),m=part(g,Cyl(r2,r1,d.length()),c,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,rough_);m.quaternion.setFromUnitVectors(UP,d.normalize());return m}
+const knob=(g,p,r,c,rough_=.6)=>part(g,Ball(r),c,p.x,p.y,p.z,rough_);
+const SKIN=0xb97c56, SKIN2=0xc78b66, NAIL=0xe3b3a0;
+// wrist is up (+y), fingers point down and curl towards +z; side puts the thumb left (-1) or right (+1)
+function buildHand(g,curl,side=-1){
+  const h=new THREE.Group();g.add(h);
+  part(h,deform(Ball(1),v=>{const t=v.y;v.x*=.25*(1-.22*Math.max(0,t));v.y*=.29;v.z*=.115*(1-.2*Math.max(0,-t));v.x=Math.sign(v.x)*Math.pow(Math.abs(v.x)/.25,.75)*.25}),SKIN,0,0,0);
+  const fingers=[[.165,.9],[.055,1.02],[-.058,.96],[-.162,.76]];
+  fingers.forEach(([x,len],i)=>{let p=V(x*side,-.2,.005),ang=0,r=.062-(i===3?.008:0);knob(h,p,r*1.08,SKIN);
+    [.2,.15,.125].forEach((L,j)=>{ang+=curl*[.75,1,.75][j]+.04;const q=V(p.x+x*side*.06,p.y-Math.cos(ang)*L*len,p.z+Math.sin(ang)*L*len),r2=r*.86;limb(h,p,q,r,r2,j?SKIN2:SKIN);knob(h,q,r2,SKIN);
+      if(j===2){const n=oval(h,NAIL,(p.x+q.x)/2,(p.y*.35+q.y*.65)-Math.sin(ang)*r2*.75,(p.z*.35+q.z*.65)-Math.cos(ang)*r2*.75,r2*.62,.04,.014,.2);n.rotation.x=-ang}
+      p=q;r=r2})});
+  const t0=V(.17*side,.1,.04),t1=V(.3*side,-.07,.1),t2=V((.33-curl*.1)*side,-.22,.14+curl*.1),t3=V((.31-curl*.18)*side,-.33,.17+curl*.17);
+  oval(h,SKIN,.13*side,.05,.04,.12,.17,.1,.6);limb(h,t0,t1,.11,.08,SKIN);knob(h,t1,.08,SKIN);limb(h,t1,t2,.08,.064,SKIN2);knob(h,t2,.064,SKIN);limb(h,t2,t3,.064,.05,SKIN2);knob(h,t3,.05,SKIN);
+  oval(h,NAIL,t3.x+.02*side,t3.y+.04,t3.z+.035,.034,.052,.016,.2);
+  return h;
+}
+function makeHand(parent,sleeve=0xfafafa,curl=.62){
+  const h=new THREE.Group();parent.add(h);buildHand(h,curl);
+  limb(h,V(0,.2,0),V(0,.62,0),.165,.19,SKIN);limb(h,V(0,.6,0),V(0,.74,0),.25,.25,sleeve,.9);limb(h,V(0,.72,0),V(0,1.7,0),.22,.31,sleeve,.9);
+  return h;
+}
+function makeBoy(){
+  const g=new THREE.Group(), shirt=0xf26a0f, dark=0x23314f;
+  const torso=part(g,deform(lathePts([[0,0],[.5,0],[.52,.4],[.62,1.15],[.6,1.4],[.3,1.62],[0,1.64]]),v=>{v.z*=.62}),shirt,0,.55,0,.85);
+  [-.25,.25].forEach(x=>limb(g,V(x,-.9,0),V(x,.65,0),.19,.23,dark,.9));
+  part(g,rbox(.34,.2,.04,.02),0xffffff,.25,1.55,.38,.6);part(g,rbox(.05,1.3,.04,.02),0xc2410c,0,1.3,.36,.6);
+  part(g,rbox(1.05,1.15,.55,.12),0xc1121f,0,1.45,-.6,.6);[-.38,.38].forEach(x=>part(g,rbox(.12,1.1,.05,.02),dark,x,1.6,.37,.8));
+  limb(g,V(0,2.1,0),V(0,2.42,0),.17,.16,SKIN);
+  const head=new THREE.Group();head.position.y=2.75;g.add(head);
+  part(head,deform(Ball(.4),v=>{v.y*=1.12;if(v.y<0){v.x*=1+v.y*.5;v.z*=1+v.y*.2}}),SKIN,0,0,0,.65);
+  [-1,1].forEach(s=>{oval(head,0xffffff,s*.14,.04,.355,.07,.042,.035,.2);oval(head,0x2a170c,s*.14,.04,.39,.031,.033,.015,.1);oval(head,0x1c100a,s*.14,.125,.375,.095,.018,.025,.8);oval(head,SKIN,s*.405,-.02,0,.05,.11,.08,.6)});
+  limb(head,V(0,.06,.385),V(0,-.09,.45),.028,.05,SKIN);knob(head,V(0,-.09,.425),.055,SKIN);
+  const smile=part(head,new THREE.TorusGeometry(.11,.02,6,20,2.2),0x8a3b34,0,-.14,.36,.5);smile.rotation.z=-2.67;
+  part(head,deform(new THREE.SphereGeometry(.43,32,16,0,6.3,0,1.45),v=>{v.y*=1.12}),0x1a0f0a,0,.03,-.045,.9);
+  part(head,new THREE.SphereGeometry(.45,32,16,0,6.3,0,1.15),0xd6176e,0,.11,-.02,.35);part(head,rbox(.5,.05,.34,.02),0xd6176e,0,.3,.43,.35);
+  const arms=[-1,1].map(s=>{
+    const seg=(r1,r2,c)=>part(g,Cyl(r2,r1,1),c,0,0,0,.7);
+    const up=seg(.21,.17,shirt),fore=seg(.16,.105,SKIN),sh=knob(g,V(s*.6,1.95,0),.23,shirt,.85),el=knob(g,V(),.165,SKIN);
+    const hand=new THREE.Group();g.add(hand);const open=buildHand(hand,.04,s<0?-1:1),shut=buildHand(hand,.17,s<0?-1:1);
+    return {s,up,fore,el,hand,open,shut,S:V(s*.6,1.95,0)};
+  });
+  g.arms=arms;return g;
+}
+function bone(m,a,b){const d=V().subVectors(b,a),l=d.length();m.position.copy(a).addScaledVector(d,.5);m.scale.set(1,l,1);m.quaternion.setFromUnitVectors(UP,d.normalize())}
+// two-joint arm: the wrist lands exactly on W (boy's local space)
+function reach(a,W,fingers,palm,closed){
+  const L=1.3, d=V().subVectors(W,a.S), D=Math.min(d.length(),L*2-.001); d.normalize();
+  const mid=V().copy(a.S).addScaledVector(d,D/2), out=V(a.s,-.8,-.25); out.addScaledVector(d,-out.dot(d)).normalize();
+  const E=mid.addScaledVector(out,Math.sqrt(Math.max(0,L*L-D*D/4)));
+  bone(a.up,a.S,E);bone(a.fore,E,W);a.el.position.copy(E);
+  const Y=V().copy(fingers).normalize().negate(), Z=V().copy(palm); Z.addScaledVector(Y,-Z.dot(Y)).normalize();
+  const X=V().crossVectors(Y,Z);
+  a.hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z));
+  a.hand.position.copy(W).addScaledVector(Y,-.27);
+  a.open.visible=!closed;a.shut.visible=!!closed;
+}
+crates.forEach(([x,n])=>{for(let i=0;i<9;i++){const v=ingredient(n?'Tomato':'Onion');v.position.set(x-.48+(i%3)*.48,.37,.45+(i/3|0)*.44);v.rotation.y=i*2.3;v.scale.setScalar(.85);scene.add(v)}});
+const cookHand=makeHand(spoon,0xfafafa,.85); cookHand.position.set(0,1.75,-.14); cookHand.scale.setScalar(.8);
 const pourer=new THREE.Group(); scene.add(pourer); pourer.visible=false;
 const cup=mesh(Cyl(.42,.3,.65),0xd5dae0,0,0,0,pourer); Object.assign(cup.material,{map:null,bumpMap:null,metalness:.9,roughness:.2}); cup.rotation.z=1.1;
 const pourHand=makeHand(pourer); pourHand.position.set(.65,.05,.1); pourHand.rotation.z=-1.57; pourHand.scale.setScalar(.8);
@@ -576,7 +711,29 @@ const arm=mesh(Cyl(.09,.08,.75),0xc98d63,.35,1.65,.28,rider); arm.rotation.z=1.2
 // Pickup window: the delivery person stays outside, only a hand reaches in
 [0.35,2.5].forEach(y=>mesh(rbox(.25,.18,2,.05),0x6b3f22,-4.1,y,.2));
 [-.75,1.15].forEach(z=>mesh(rbox(.25,2.3,.18,.05),0x6b3f22,-4.1,1.4,z));
-const dhand=new THREE.Group();scene.add(dhand);makeHand(dhand,0xff7a18).rotation.z=1.57;dhand.position.set(-7,1.2,.3);dhand.visible=false;
+const boy=makeBoy();scene.add(boy);boy.visible=false;
+// half width and grip height of each parcel, so the hands meet its sides
+const GRIP={'Sealed cup':[.71,1.2],'Flask':[.65,1.4],'Leak-proof tub':[1.22,1],'Clay handi':[1.15,1.35],'Round bucket':[1.24,1.2]};
+let grip=[1.4,.9], rideT=0;
+const PY=-.22, PZ=-.75, BZ=-2.3;
+const ease=k=>{k=Math.max(0,Math.min(1,k));return k*k*(3-2*k)};
+function moveBoy(dt){
+  boy.visible=ride>0; if(!ride)return; rideT+=dt; const T=rideT;
+  let x=0, reachK=0, lift=0, pull=0, out=0, closed=false;
+  if(ride===1){x=-8*(1-ease(T/1.3)); reachK=ease((T-1.3)/.7); closed=T>2.05}
+  else{reachK=1;closed=true;lift=ease(T/.7);pull=ease((T-.7)/.6);out=ease((T-1.4)/1.6);x=-9*out}
+  const walking=ride===1?T<1.3:T>1.4, step=walking?Math.abs(Math.sin(T*9))*.09:0;
+  boy.position.set(x,step,BZ); boy.rotation.set(reachK*(1-pull)*.08,0,0);
+  if(ride===2)served.position.set(x,PY+lift*.55+step,PZ-pull*.45);
+  boy.arms.forEach(a=>{
+    const rest=new THREE.Vector3(a.s*.82,.2+(walking?Math.sin(T*9+a.s)*.08:0),.12);
+    // wrist sits just outside the parcel side, palm facing in, fingers forward along it
+    const side=new THREE.Vector3(served.position.x-x+a.s*(grip[0]+.12),served.position.y+grip[1]-step,served.position.z-BZ-.12);
+    const W=rest.lerp(side,reachK);
+    const fingers=new THREE.Vector3(0,-1+reachK,reachK), palm=new THREE.Vector3(-a.s,0,0);
+    reach(a,W,fingers,palm,closed);
+  });
+}
 // Shop (owner view)
 let view='kitchen', onBoard=false, queue=[], k2=null, serial=0, sig='';
 const NAMES_S=['Amma’s Kitchen','Rasoi Star','Spice Junction','Tiffin Ghar'],AWN=[0xd62828,0x007f86,0x6a1b9a,0xf4a300],FLOOR=[0xc9a27a,0x8d99ae,0xa44a3f,0x6b8f71],DECOR=['Lanterns','Plants','Both'];
@@ -767,15 +924,13 @@ const clock=new THREE.Clock();
   bits.forEach(b=>{const u=b.userData;if(b.position.y>u.floor+level||u.v<0){u.v+=9*dt;b.position.y=Math.max(u.floor+level,b.position.y-u.v*dt)}});
   grate.visible=pan.visible&&!gear.jar.visible;
   flames.forEach((f,i)=>{f.visible=grate.visible&&fire>0;const k=[0,.4,.9,1.6][fire];f.scale.set(.5+k*.4,k*(1+.2*Math.sin(t*14+i)),.5+k*.4)});
-  animateLiquid(dt,t); dhand.visible=ride>0;
-  if(ride===1){served.rotation.y=0;dhand.position.x=Math.min(-1.9,dhand.position.x+dt*3.2)}
-  else if(ride===2){dhand.position.x-=dt*4;served.position.x-=dt*4}
-  else if(state!=='garnish')served.rotation.y+=dt*.35;
+  animateLiquid(dt,t); moveBoy(dt);
+  if(!ride&&!served.userData.parcel&&state!=='garnish')served.rotation.y+=dt*.35;
   steam.forEach((m,i)=>{const k=(t*.3+i/18)%1;m.visible=state==='cook'||state==='end'||state==='garnish';m.position.set(Math.sin(i*7+t)*.6*(1-k*.4),1.3+k*2.6,Math.cos(i*5)*.6);m.scale.setScalar(.4+k*1.3);m.material.opacity=.45*Math.sin(k*3.14)});
   const far=view==='shop', d=innerWidth<innerHeight?Math.min(1.9,innerHeight/innerWidth):1;
   scene.background.set(far?SKY[TIMES[cfg.sky||0]][0]:0x2a1a14);
   // camera shot for each stage: [height, distance, look y, look z]
-  const shot=far?[12,18,.5,0]:op&&op.type==='chop'?[4,6,0,2.2]:state==='garnish'?[6,5.6,.8,0]:state==='cook'?[5,7.6,.7,0]:state==='end'?[4.2,7.8,.7,0]:[4.8,9,.5,0];
+  const shot=far?[12,18,.5,0]:ride?[5,9.6,1.3,-1]:op&&op.type==='chop'?[4,6,0,2.2]:state==='garnish'?[6,5.6,.8,0]:state==='cook'?[5,7.6,.7,0]:state==='end'?[4.2,7.8,.7,0]:[4.8,9,.5,0];
   const x0=far?80:0;
   camTo.set(x0,shot[0]*d,shot[1]*d); lookTo.set(x0,shot[2],shot[3]);
   const k=calm||far!==(camNow.x>40)?1:Math.min(1,dt*3.5);
