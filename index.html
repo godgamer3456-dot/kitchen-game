@@ -10,7 +10,7 @@
 :root{--ink:#3b1147;--card:#fff8fc;--rani:#d6176e;--haldi:#ffb703;--peacock:#007f86;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root{--ink:#ffe8f5;--card:#2d1238;--rani:#e0257c;color-scheme:dark}}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;font-family:'Baloo 2',system-ui,sans-serif;color:var(--ink);background:#8ed8d2}
+html,body{margin:0;height:100%;overflow:hidden;font-family:'Baloo 2',system-ui,sans-serif;color:var(--ink);background:#2a1a14}
 canvas{position:fixed;inset:0;display:block}
 #top{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;pointer-events:none}
 #top span{background:var(--card);border-radius:20px;padding:4px 14px;font-weight:800}
@@ -30,11 +30,43 @@ progress{width:100%;accent-color:var(--haldi)}
 .hero h1{color:#fff;font-size:2.8rem;line-height:1.1;text-shadow:0 4px 0 rgba(0,0,0,.3)}.hero p{margin:0}
 button{background:linear-gradient(var(--rani),#8e0f4a);box-shadow:0 4px 0 #5c0a30,0 6px 10px rgba(0,0,0,.25);margin-bottom:4px}
 .msg{background:#fff;color:#222;border-left:6px solid #ff7a18;border-radius:12px;padding:10px;text-align:left;margin-bottom:10px}
+/* vignette */
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 38%,transparent 45%,rgba(20,6,0,.5) 100%)}
+/* home screen */
+#panel.home{left:0;top:0;bottom:0;transform:none;width:100%;max-height:none;border:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:12px;color:#fff;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(25,6,20,.88),rgba(25,6,20,.15) 34%,rgba(25,6,20,.1) 55%,rgba(25,6,20,.94) 82%)}
+#panel.home>.grid{display:none}
+body.athome #top{display:none}
+.logo small{display:block;letter-spacing:.35em;font-weight:800;color:#ffd166;font-size:.8rem}
+.logo h1{font-size:clamp(3rem,13vw,5.2rem);line-height:1;color:#ffd166;text-shadow:0 3px 0 #c2410c,0 6px 0 #7c1d0c,0 12px 24px rgba(0,0,0,.6)}
+.logo p{margin:6px 0 0}
+.stats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.stats span{background:rgba(0,0,0,.45);border:1px solid rgba(255,209,102,.6);border-radius:30px;padding:2px 12px;font-weight:800}
+.menu{width:min(420px,100%);display:flex;flex-direction:column;gap:8px}
+.menu button{width:100%;margin:0}
+.menu .play{font-size:1.5rem;padding:14px;background:linear-gradient(#ffcf33,#f26a0f);box-shadow:0 5px 0 #9a3b06,0 10px 18px rgba(0,0,0,.4);color:#3b1500}
+.menu .row{display:flex;gap:8px}
+.menu .dim{background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.menu .grid[hidden]{display:none}
+/* phone */
+#phone{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);z-index:5}
+#phone[hidden],#ping[hidden]{display:none}
+.device{width:min(340px,92vw);height:min(660px,90vh);background:#0d0d10;border:2px solid #55555f;border-radius:44px;padding:10px;box-shadow:0 30px 60px rgba(0,0,0,.6);display:flex}
+.scr{flex:1;border-radius:34px;overflow:auto;background:linear-gradient(160deg,#2b1055,#7a1f5c 60%,#c2410c);color:#fff;padding:8px 12px 14px;text-align:center}
+.sbar{display:flex;justify-content:space-between;font-size:.8rem;font-weight:800;padding:0 10px}
+.note{background:rgba(255,255,255,.96);color:#24121f;border-radius:18px;padding:10px 12px;margin:10px 0;text-align:left}
+.note button{margin:4px 6px 4px 0;font-size:.9rem;padding:8px 12px}
+.note .yes{background:linear-gradient(#2fbf55,#137a31);box-shadow:0 4px 0 #0b4d1f}
+#ping{position:fixed;right:12px;top:calc(48px + env(safe-area-inset-top,0px));z-index:4;animation:shake .5s infinite}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+@media (prefers-reduced-motion:reduce){#ping{animation:none}}
 </style>
 </head>
 <body>
+<div id="vig"></div>
 <div id="top"><span id="score">Score 0</span><span id="best">Best 0</span></div>
 <div id="panel" aria-live="polite">Loading kitchen…</div>
+<button id="ping" hidden></button>
+<div id="phone" hidden role="dialog" aria-label="Order phone"><div class="device"><div class="scr" id="scr"></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), panel=$('panel');
@@ -64,12 +96,12 @@ const DISHES=[
 ];
 
 // 3D kitchen
-const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8ed8d2);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x2a1a14);
 const cam=new THREE.PerspectiveCamera(45,1,.1,100);
 const R=new THREE.WebGLRenderer({antialias:true});
 R.setPixelRatio(Math.min(devicePixelRatio,2)); R.shadowMap.enabled=true; document.body.prepend(R.domElement);
-scene.add(new THREE.HemisphereLight(0xfff4e6,0x55403a,.35));
-const sun=new THREE.DirectionalLight(0xffffff,.6); sun.position.set(4,8,5); sun.castShadow=true; scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xfff1dd,0x2b1c18,.32));
+const sun=new THREE.DirectionalLight(0xffedd2,.72); sun.position.set(4,8,5); sun.castShadow=true; scene.add(sun);
 const grainTex=tex(g=>{g.fillStyle='#eee';g.fillRect(0,0,256,256);for(let i=0;i<2600;i++){const v=Math.random()<.5?255:190;g.fillStyle='rgba('+v+','+v+','+v+',.6)';g.beginPath();g.arc(Math.random()*256,Math.random()*256,Math.random()*3,0,7);g.fill()}},2,2);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.5,map:grainTex,bumpMap:grainTex,bumpScale:.025});
 {const e=new THREE.Scene();e.background=new THREE.Color(0x665550);
@@ -79,15 +111,20 @@ function rough(geo,amt){const p=geo.attributes.position;for(let i=0;i<p.count;i+
 function mesh(geo,c,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
 const Box=(a,b,c)=>new THREE.BoxGeometry(a,b,c), Cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,40), Ball=r=>new THREE.SphereGeometry(r,32,24);
 
-function tex(draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=256;draw(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
-const wood=col=>tex(g=>{g.fillStyle=col;g.fillRect(0,0,256,256);for(let i=0;i<90;i++){g.strokeStyle='rgba(40,15,0,'+Math.random()*.3+')';g.lineWidth=Math.random()*3;const y=Math.random()*256;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(80,y+8,170,y-8,256,y);g.stroke()}},3,1);
-const stone=col=>tex(g=>{g.fillStyle=col;g.fillRect(0,0,256,256);for(let i=0;i<1800;i++){g.fillStyle=i%2?'rgba(255,255,255,.25)':'rgba(0,0,0,.12)';g.fillRect(Math.random()*256,Math.random()*256,2,2)}},3,2);
-const tiles=(a,b)=>tex(g=>{g.fillStyle=b;g.fillRect(0,0,256,256);g.fillStyle=a;for(let x=0;x<2;x++)for(let y=0;y<2;y++)g.fillRect(x*128+4,y*128+4,120,120)},8,4);
+function tex(draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.scale(2,2);draw(g);const t=new THREE.CanvasTexture(c);t.anisotropy=8;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const wood=col=>tex(g=>{g.fillStyle=col;g.fillRect(0,0,256,256);for(let p=0;p<4;p++){g.fillStyle=p%2?'rgba(255,220,170,.08)':'rgba(30,10,0,.1)';g.fillRect(0,p*64,256,64)}
+  for(let i=0;i<260;i++){g.strokeStyle='rgba('+(i%5?'40,15,0,':'255,215,160,')+Math.random()*.25+')';g.lineWidth=Math.random()*1.6;const y=Math.random()*256;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(80,y+6,170,y-6,256,y);g.stroke()}
+  g.fillStyle='rgba(20,5,0,.55)';for(let p=0;p<4;p++){g.fillRect(0,p*64,256,1.5);g.fillRect((p*97+40)%256,p*64,1.5,64)}},3,1);
+const stone=col=>tex(g=>{g.fillStyle=col;g.fillRect(0,0,256,256);for(let i=0;i<5000;i++){g.fillStyle=['rgba(255,255,255,.3)','rgba(0,0,0,.22)','rgba(150,100,70,.25)'][i%3];g.beginPath();g.arc(Math.random()*256,Math.random()*256,Math.random()*1.4,0,7);g.fill()}
+  for(let i=0;i<9;i++){g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=Math.random()*1.5;let x=Math.random()*256,y=Math.random()*256;g.beginPath();g.moveTo(x,y);for(let k=0;k<6;k++){x+=Math.random()*30-8;y+=Math.random()*26-13;g.lineTo(x,y)}g.stroke()}},3,2);
+const tiles=(a,b)=>tex(g=>{g.fillStyle=b;g.fillRect(0,0,256,256);for(let x=0;x<2;x++)for(let y=0;y<2;y++){const X=x*128+3,Y=y*128+3;g.fillStyle=a;g.fillRect(X,Y,122,122);
+  const s=g.createLinearGradient(X,Y,X+122,Y+122);s.addColorStop(0,'rgba(255,255,255,.28)');s.addColorStop(.5,'rgba(255,255,255,0)');s.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=s;g.fillRect(X,Y,122,122);
+  g.fillStyle='rgba(255,255,255,.35)';g.fillRect(X,Y,122,2);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(X,Y+120,122,2)}},8,4);
 const THEMES=[{name:'Modern',wall:['#e8f1f2','#9fb3b8'],wood:'#b07a4a',top:'#d9d6d0'},{name:'Village',wall:['#b5623c','#7a3b22'],wood:'#7a4a25',top:'#9a7b64'},{name:'Royal',wall:['#14606b','#d4af37'],wood:'#4a1f2e',top:'#efe6d2'},{name:'Dhaba',wall:['#c8442b','#f2b134'],wood:'#6b3b16',top:'#8d8880'},{name:'Kerala',wall:['#f3ead6','#2e6b3f'],wood:'#5a2c12',top:'#3c3c3c'},{name:'Festival',wall:['#c2185b','#ffb300'],wood:'#8e2463',top:'#fff1d6'},{name:'Night',wall:['#1d2340','#56608f'],wood:'#2b2b36',top:'#54545f'}];
 let theme=0, sound=true;
 try{theme=(+localStorage.getItem('rasoiTheme')||0)%7}catch(e){}
 const counter=mesh(Box(12,1,6),0xffffff,0,-.8,0), slab=mesh(Box(12.2,.15,6.2),0xffffff,0,-.25,0), wall=mesh(new THREE.PlaneGeometry(24,12),0xffffff,0,3,-3.6);
-function applyTheme(){const t=THEMES[theme];[[counter,wood(t.wood)],[slab,stone(t.top)],[wall,tiles(...t.wall)]].forEach(([m,x])=>{m.material.map=x;m.material.needsUpdate=true})}
+function applyTheme(){const t=THEMES[theme];[[counter,wood(t.wood)],[slab,stone(t.top)],[wall,tiles(...t.wall)]].forEach(([m,x])=>{m.material.map=x;m.material.bumpMap=x;m.material.bumpScale=.015;m.material.needsUpdate=true});slab.material.roughness=.18;slab.material.metalness=.15;counter.material.roughness=.45;wall.material.roughness=.25}
 applyTheme();
 R.shadowMap.type=THREE.PCFSoftShadowMap; R.toneMapping=THREE.ACESFilmicToneMapping; R.toneMappingExposure=1.15; sun.shadow.mapSize.set(2048,2048);
 mesh(Box(7,.12,.7),0x6b3f22,0,5.6,-3.2);
@@ -145,7 +182,7 @@ function drop(color,name){
   }
 }
 function clearFood(){
-  bits.forEach(b=>pan.remove(b)); bits=[]; food.visible=spoon.visible=false; pan.visible=true; counterTop.clear(); resetGear(); view='kitchen'; onBoard=false; job++; wet=false; pourT=0; ride=0; served.position.x=0;
+  bits.forEach(b=>pan.remove(b)); bits=[]; food.visible=spoon.visible=false; pan.visible=true; counterTop.clear(); resetGear(); view='kitchen'; onBoard=false; job++; shipping=false; wet=false; pourT=0; ride=0; served.position.x=0;
   served.clear();
 }
 const PLATES=['Steel thali','Banana leaf','Copper thali','Blue ceramic'],FLAMES=[['Blue gas',0x1f6fff,0x7fe0ff],['Wood fire',0xff4a00,0xffc21a],['Festival',0x8a2be2,0xff4fd8]],STIRS=['Circle','Zigzag','Figure 8'];
@@ -204,6 +241,35 @@ function plate(){
 }
 const puffTex=tex(g=>{const r=g.createRadialGradient(128,128,0,128,128,128);r.addColorStop(0,'rgba(255,255,255,.6)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,256,256)},1,1);
 const steam=Array.from({length:18},()=>{const m=new THREE.Sprite(new THREE.SpriteMaterial({map:puffTex,transparent:true,depthWrite:false}));scene.add(m);return m});
+// Extra kitchen details
+{const rail=solid(Cyl(.05,.05,4.6),0xd4af37,0,4.3,-3.3,1,.25);rail.rotation.z=1.5708;
+ [-1.8,-.9,0,.9,1.8].forEach((x,i)=>{solid(Cyl(.035,.035,.8),0xc9ced6,x,3.85,-3.25,.9,.25);
+   const e=solid(i%2?Ball(.2):rbox(.3,.34,.05,.02),i%3?0xc9ced6:0xb87333,x,3.35,-3.25,.9,.28);if(i%2)e.scale.z=.45});
+ for(let x=-4.5;x<=4.5;x+=3){solid(rbox(2.8,.75,.08,.03),0x5a341f,x,-.86,3.04,0,.45);solid(rbox(.9,.07,.08,.03),0xd4af37,x,-.72,3.12,1,.25)}
+ solid(Box(40,.2,20),0x3b2a22,0,-4,0,0,.6);
+ // masala dabba
+ const dabba=new THREE.Group();dabba.position.set(-3.45,-.17,1.75);scene.add(dabba);
+ solid(Cyl(.62,.6,.18),0xd5dae0,0,.09,0,.95,.22,dabba);
+ [0xc1121f,0xe9a400,0x6b4a2b,0x2f6b25,0xfff3d0,0x3a2416,0xd9581e].forEach((c,i)=>{const a=i*1.047,r=i<6?.38:0;solid(Cyl(.15,.13,.08),c,Math.cos(a)*r,.21,Math.sin(a)*r,0,.85,dabba)});
+ // oil bottles
+ [[-2.95,0xd9a400],[-3.3,0x8a3b0a]].forEach(([x,c],i)=>{const z=-1.4-i*.25;solid(Cyl(.17,.19,.85),c,x,.26,z,.3,.08);solid(Cyl(.07,.13,.25),c,x,.8,z,.3,.08);solid(Cyl(.08,.08,.1),0x222222,x,.97,z,.6,.3)});
+}
+[[-2.6,3.2],[2.6,3.2]].forEach(([x,y])=>{const l=new THREE.PointLight(0xffb060,.35,8,2);l.position.set(x,y,-2);scene.add(l)});
+const fireLight=new THREE.PointLight(0xff8a30,0,7,2);fireLight.position.set(0,.9,1.2);scene.add(fireLight);
+// Order phone standing on the counter
+const phone3d=new THREE.Group();scene.add(phone3d);
+const phoneBody=new THREE.Group();phone3d.add(phoneBody);
+solid(rbox(.95,1.75,.14,.05),0x111114,0,.92,0,.7,.25,phoneBody);
+solid(rbox(1.15,.2,.55,.06),0x7a4a25,0,.1,.02,0,.45,phone3d);
+const phoneCanvas=document.createElement('canvas');phoneCanvas.width=256;phoneCanvas.height=480;
+const phoneTex=new THREE.CanvasTexture(phoneCanvas);
+const phoneScreen=new THREE.Mesh(new THREE.PlaneGeometry(.84,1.58),new THREE.MeshBasicMaterial({map:phoneTex,toneMapped:false}));
+phoneScreen.position.set(0,.92,.085);phoneBody.add(phoneScreen);
+phoneBody.rotation.x=-.4;
+const halo=new THREE.Mesh(new THREE.RingGeometry(.75,.9,48),new THREE.MeshBasicMaterial({color:0x5dff8f,transparent:true,opacity:0,depthWrite:false}));
+halo.rotation.x=-Math.PI/2;halo.position.y=.02;phone3d.add(halo);
+function placePhone(){const tall=innerWidth<innerHeight;phone3d.position.set(tall?2.55:3.4,-.17,tall?2.55:1.4);phone3d.rotation.y=tall?-.12:-.22}
+
 // Sounds
 let ac;
 function beep(f){if(!sound)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.1,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.2)}catch(e){}}
@@ -213,20 +279,26 @@ let dish, step=0, score=0, best=0, state='menu', heat=20, done=0, burn=0;
 try{best=+localStorage.getItem('rasoiBest')||0}catch(e){}
 function hud(){$('score').textContent='Score '+score;$('best').textContent='Best '+best}
 function button(label,fn,parent){const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);parent.appendChild(b);return b}
-function screen(html){panel.innerHTML=html+'<div class="grid"></div>';return panel.querySelector('.grid')}
+function screen(html){panel.className='';document.body.classList.remove('athome');panel.innerHTML=html+'<div class="grid"></div>';return panel.querySelector('.grid')}
 
 function home(){
-  order=null; state='menu'; clearFood(); score=0; hud();
+  order=null; state='menu'; $('phone').hidden=true; $('ping').hidden=true; clearFood(); score=0; hud();
   dish=DISHES[Math.random()*DISHES.length|0]; plate();
-  const g=screen('<div class="hero"><h1>Rasoi Star</h1><p>'+DISHES.length+' dishes from across India</p></div><p>Today’s special: <b>'+dish.name+'</b> from '+dish.from+'</p>');
+  screen('<div class="logo"><small>3D INDIAN COOKING GAME</small><h1>Rasoi Star</h1><p>'+DISHES.length+' dishes from across India</p><div class="stats"><span>🏆 Best '+best+'</span><span>🪙 '+coins+' coins</span><span>📅 Day '+(day+1)+'</span></div></div><div class="menu"><div>Today’s special: <b>'+dish.name+'</b> from '+dish.from+'</div></div>');
+  panel.className='home'; document.body.classList.add('athome');
+  const m=panel.querySelector('.menu'), row=()=>{const r=document.createElement('div');r.className='row';m.appendChild(r);return r};
+  button('▶ Story mode',story,m).className='play';
+  const r1=row(); button('🍳 Free cooking',menu,r1); button('⭐ Cook the special',()=>start(dish),r1);
+  const r2=row(), g=document.createElement('div');
+  button('⚙ Settings',()=>g.hidden=!g.hidden,r2).className='dim';
+  button('❔ How to play',()=>{const h=screen('<p>Pick a dish, add ingredients in order, then follow each step: choose Low, Medium or High flame and tap the action button. Avoid too much heat to earn 3 stars.</p><p>In Story mode, orders arrive on the phone in your kitchen. When it vibrates, tap it, accept the order and cook.</p>');button('Back',home,h)},r2).className='dim';
+  g.className='grid'; g.hidden=true; m.appendChild(g);
   const cycle=(label,list,get,set)=>button(label+': '+list[get()],b=>{set((get()+1)%list.length);b.textContent=label+': '+list[get()]},g);
-  button('📖 Story mode',story,g); button('▶ Free cooking',menu,g); button('⭐ Cook the special',()=>start(dish),g);
   button('Kitchen: '+THEMES[theme].name,b=>{theme=(theme+1)%THEMES.length;applyTheme();b.textContent='Kitchen: '+THEMES[theme].name;try{localStorage.setItem('rasoiTheme',theme)}catch(e){}},g);
   button(sound?'🔊 Sound on':'🔇 Sound off',b=>{sound=!sound;b.textContent=sound?'🔊 Sound on':'🔇 Sound off'},g);
   cycle('Flame',FLAMES.map(f=>f[0]),()=>flameStyle,v=>{flameStyle=v;flames.forEach((f,i)=>{const c=FLAMES[v][i%2+1];f.material.color.set(c);f.material.emissive.set(c)})});
   cycle('Stir',STIRS,()=>stirStyle,v=>stirStyle=v);
   cycle('Plate',PLATES,()=>plateStyle,v=>{plateStyle=v;served.clear();plate()});
-  button('How to play',()=>{const h=screen('<p>Pick a dish, add ingredients in order, then follow each step: choose Low, Medium or High flame and tap the action button. Avoid too much heat to earn 3 stars.</p>');button('Back',home,h)},g);
 }
 function menu(){
   order=null; state='menu'; clearFood(); score=0; hud();
@@ -343,7 +415,7 @@ try{crew=Array(Math.max(1,+localStorage.getItem('rasoiBoys')||1)).fill(0)}catch(
 function save(){try{localStorage.setItem('rasoiDay',day);localStorage.setItem('rasoiCoins',coins);localStorage.setItem('rasoiBoys',crew.length)}catch(e){}}
 function hire(b){if(coins<150){b.textContent='Need 150 coins to hire';return}coins-=150;crew.push(0);save();b.textContent='Hired! Team of '+crew.length}
 function deliver(stars,best,fine){
-  const o=order, token=++job; order=null; let shown=false;
+  const o=order, token=++job; order=null; shipping=true; drawPhone(); let shown=false;
   (function go(){
     if(token!==job)return;
     const i=crew.findIndex(x=>x<=Date.now());
@@ -354,7 +426,7 @@ function deliver(stars,best,fine){
     crew[i]=Date.now()+45000; dhand.position.x=-7; ride=1; screen('<p>🧑 Delivery boy '+(i+1)+' is at the pickup window…</p>');
     setTimeout(()=>{if(token!==job)return; ride=2; beep(360); screen('<p>🛵 Parcel received. Out for delivery…</p>');
       setTimeout(()=>{if(token!==job)return;
-        const pay=stars*20+(best?40:fine?20:0)+(o.added===o.extra?15:0); coins+=pay-15; const bonus=reward(fine&&best&&stars===3); day++; save(); beep(900);
+        const pay=stars*20+(best?40:fine?20:0)+(o.added===o.extra?15:0); coins+=pay-15; const bonus=reward(fine&&best&&stars===3); day++; save(); beep(900); shipping=false; drawPhone();
         const g=screen('<div class="msg"><b>'+o.who+'</b><br>'+(!fine?'The parcel leaked on the way!':!best?'Good food, but I asked for a different parcel.':stars===3?'Wah! Tasty and packed just right.':'Nice, but it tasted a little burnt.')+'</div><h1>'+'⭐'.repeat(Math.max(1,stars-(fine?0:1)))+'</h1><p>Order '+pay+' coins, salary −15, bonus '+bonus+', combo x'+combo+'. Total '+coins+'</p>');
         button('Next order',ring,g); button('Hire a boy (150)',hire,g); button('🏠 Home',home,g);
       },2200)},2200);
@@ -437,32 +509,64 @@ function buildShop(){
   crew.forEach((_,i)=>{const r=rider.clone();r.visible=true;r.position.set(-1.6+(i%4)*2,0,5+(i/4|0)*.8);r.scale.setScalar(.8);shop.add(r)});
 }
 function newOrder(){const [who,why,name]=PEOPLE[(day+serial)%PEOPLE.length],d=DISHES.find(x=>x.name===name),n=101+serial++;
-  queue.push({until:Date.now()+180000,n,who,why,d,pack:PACKS[kind(d)][n%2],extra:EXTRAS[n%EXTRAS.length]});beep(880);setTimeout(()=>beep(1175),140)}
+  queue.push({until:Date.now()+180000,n,who,why,d,pack:PACKS[kind(d)][n%2],extra:EXTRAS[n%EXTRAS.length]});ringPhone();drawPhone()}
 const EXTRAS=['Birthday note','Spoon and napkin','Extra hot seal','No plastic cutlery'];
+let buzz=0, again=0, shipping=false, seen=0;
+function buzzSound(){if(!sound)return;try{ac=ac||new AudioContext();[0,.28,.56].forEach(at=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+at;o.type='square';o.frequency.value=150;g.gain.setValueAtTime(.07,s);g.gain.setValueAtTime(.001,s+.18);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+.2)})}catch(e){}}
+function ringPhone(){buzz=1.4;again=6;buzzSound();setTimeout(()=>beep(1175),850);try{navigator.vibrate&&navigator.vibrate([300,120,300,120,300])}catch(e){}}
+const unread=()=>queue.filter(o=>o.n>seen).length;
+const isOpen=()=>!$('phone').hidden;
+function drawPhone(){
+  const g=phoneCanvas.getContext('2d'),r=g.createLinearGradient(0,0,0,480);r.addColorStop(0,'#2b1055');r.addColorStop(1,'#c2410c');g.fillStyle=r;g.fillRect(0,0,256,480);
+  g.textAlign='center';g.fillStyle='#fff';g.font='bold 52px sans-serif';g.fillText(new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}),128,90);
+  g.font='bold 22px sans-serif';g.fillText(NAMES_S[cfg.name],128,128);
+  if(queue.length){g.fillStyle='#fff';g.fillRect(14,170,228,150);g.fillStyle='#d6176e';g.font='bold 76px sans-serif';g.fillText(queue.length,128,250);g.fillStyle='#24121f';g.font='bold 24px sans-serif';g.fillText(queue.length>1?'orders waiting':'order waiting',128,295)}
+  else{g.font='22px sans-serif';g.fillText('No orders yet',128,250)}
+  g.fillStyle='#fff';g.font='bold 24px sans-serif';g.fillText('TAP TO OPEN',128,430);phoneTex.needsUpdate=true;
+  const n=unread(),p=$('ping');p.hidden=!n||isOpen()||document.body.classList.contains('athome');p.textContent='📳 '+n+' new order'+(n>1?'s':'');
+  if(isOpen())fillPhone();
+}
+function fillPhone(){
+  const s=$('scr'),y=s.scrollTop,busy=!!order||shipping;
+  s.innerHTML='<div class="sbar"><span>'+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})+'</span><span>📶 🔋</span></div><h2>'+NAMES_S[cfg.name]+'</h2><div>Coins '+coins+' · Delivery team '+crew.length+'</div><div>Kitchen 2: '+(k2?'cooking '+k2.o.d.name+' for '+k2.o.who:'free')+'</div>'+(busy?'<p><b>Finish your current order before accepting another.</b></p>':'')+'<div id="list"></div>'+(queue.length?'':'<p>No new orders. The phone will vibrate when one arrives.</p>');
+  queue.forEach(o=>{const row=document.createElement('div');row.className='note';row.innerHTML='<b>🔔 Order #'+o.n+' · '+o.who+'</b><br>“'+o.why+'”<br><b>'+o.d.name+'</b>, '+o.pack.toLowerCase()+', '+o.extra.toLowerCase()+'<br><progress id="t'+o.n+'" max="180" value="'+(o.until-Date.now())/1000+'"></progress><br>';$('list').appendChild(row);
+    const take=()=>queue.splice(queue.indexOf(o),1);
+    const yes=button('✅ Accept & cook',()=>{if(!queue.includes(o))return;take();closePhone();start(o.d);order=o;drawPhone()},row);yes.className='yes';yes.disabled=busy;
+    button('Send to Kitchen 2',b=>{if(k2){b.textContent='Kitchen 2 is busy';return}if(!queue.includes(o))return;take();k2={o,until:Date.now()+(up.fast?15000:25000)};drawPhone();if(onBoard)render()},row);});
+  button('Close phone',closePhone,s);s.scrollTop=y;
+}
+function openPhone(){$('phone').hidden=false;seen=100+serial;buzz=again=0;try{navigator.vibrate&&navigator.vibrate(0)}catch(e){}drawPhone()}
+function closePhone(){$('phone').hidden=true;drawPhone()}
 function board(){
-  menu(); view='shop'; onBoard=true; buildShop(); if(!queue.length)newOrder(); render();
+  menu(); view='kitchen'; onBoard=true; render(); drawPhone();
+  if(!queue.length)setTimeout(()=>{if(onBoard&&!queue.length){newOrder();render()}},1500);
 }
 function render(){
   sig=queue.length+'/'+(k2?k2.o.n:0)+'/'+coins;
-  const g=screen('<p><b>'+NAMES_S[cfg.name]+'</b>. Coins '+coins+', delivery team '+crew.length+'</p><p>Kitchen 2: '+(k2?'cooking '+k2.o.d.name+' for '+k2.o.who:'free')+'</p><div id="list"></div>');
-  queue.forEach(o=>{const row=document.createElement('div');row.className='msg';row.innerHTML='<b>#'+o.n+' '+o.who+'</b>: '+o.d.name+', '+o.pack.toLowerCase()+', '+o.extra.toLowerCase()+'<br><progress id="t'+o.n+'" max="180" value="180"></progress><br>';$('list').appendChild(row);
-    const take=()=>queue.splice(queue.indexOf(o),1);
-    button('I will cook',()=>{take();start(o.d);order=o},row);
-    button('Kitchen 2',b=>{if(k2){b.textContent='Kitchen 2 is busy';return}take();k2={o,until:Date.now()+(up.fast?15000:25000)};render()},row);});
-  button('Hire boy (150)',b=>{hire(b);buildShop()},g);button('Customize shop',customize,g);button('Upgrades',upgrades,g);button('🏠 Home',home,g);
+  const g=screen('<p><b>'+NAMES_S[cfg.name]+'</b>. Coins '+coins+', delivery team '+crew.length+'</p><p>'+(queue.length?'📳 The phone is ringing. Tap it on the counter to see the order.':'Waiting for orders. The phone on the counter will vibrate.')+'</p>');
+  button('📱 Open phone ('+queue.length+')',openPhone,g);
+  button('Hire boy (150)',b=>{hire(b);buildShop();drawPhone()},g);button('Customize shop',customize,g);button('Upgrades',upgrades,g);button('🏠 Home',home,g);
 }
 function customize(){
-  onBoard=false; const g=screen('<p>Design your shop</p>');
+  onBoard=false; view='shop'; buildShop(); const g=screen('<p>Design your shop</p>');
   [['Name','name',NAMES_S],['Awning','awn',['Red','Teal','Purple','Saffron']],['Floor','floor',['Wood','Slate','Brick','Green']],['Decor','decor',DECOR],['Time of day','sky',TIMES]].forEach(([l,k,list])=>button(l+': '+list[cfg[k]||0],b=>{cfg[k]=((cfg[k]||0)+1)%list.length;b.textContent=l+': '+list[cfg[k]];setSky();buildShop();try{localStorage.setItem('rasoiShop',JSON.stringify(cfg))}catch(e){}},g));
   button('Back to orders',board,g);
 }
+$('ping').onclick=()=>openPhone();
+$('phone').onclick=e=>{if(e.target===$('phone'))closePhone()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen())closePhone()});
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();
+const hitPhone=e=>{if(view!=='kitchen')return false;ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,cam);return ray.intersectObject(phone3d,true).length>0};
+R.domElement.addEventListener('pointerdown',e=>{if(hitPhone(e))openPhone()});
+R.domElement.addEventListener('pointermove',e=>{R.domElement.style.cursor=hitPhone(e)?'pointer':''});
 setInterval(()=>{
   if(!serial)return;
   const n=queue.length;queue=queue.filter(o=>o.until>Date.now());if(queue.length<n){combo=0;beep(150)}
   queue.forEach(o=>{const e=$('t'+o.n);if(e)e.value=(o.until-Date.now())/1000});
   if(queue.length<3&&Math.random()<.06)newOrder();
+  if(queue.length!==n)drawPhone();
   if(k2&&Date.now()>=k2.until){const i=crew.findIndex(x=>x<=Date.now());if(i>=0){crew[i]=Date.now()+45000;coins+=55;reward(true);day++;k2=null;save();beep(700)}}
-  if(onBoard&&sig!==queue.length+'/'+(k2?k2.o.n:0)+'/'+coins)render();
+  if(sig!==queue.length+'/'+(k2?k2.o.n:0)+'/'+coins){if(onBoard)render();else sig=queue.length+'/'+(k2?k2.o.n:0)+'/'+coins;drawPhone()}
 },1000);
 // Window behind the stove
 const SKY={Morning:['#6ec6ff','#e6f7ff','#fff3a0'],Evening:['#5b3a8e','#ff9e5e','#ffd27a'],Night:['#0b1030','#2c3a70','#f4f4ff']}, TIMES=Object.keys(SKY);
@@ -508,7 +612,7 @@ function finish(){
 function resize(){
   const w=innerWidth,h=innerHeight,a=w/h; R.setSize(w,h); cam.aspect=a;
   const d=a<1?Math.min(1.9,1/a):1; cam.position.set(0,5.8*d,7.8*d); cam.lookAt(0,-.6,0);
-  cam.setViewOffset(w,h,0,h*.14,w,h); cam.updateProjectionMatrix();
+  cam.setViewOffset(w,h,0,h*.14,w,h); cam.updateProjectionMatrix(); placePhone();
 }
 addEventListener('resize',resize); resize();
 
@@ -546,13 +650,20 @@ const clock=new THREE.Clock();
   else served.rotation.y+=dt*.35;
   steam.forEach((m,i)=>{const k=(t*.3+i/18)%1;m.visible=state==='cook'||state==='end';m.position.set(Math.sin(i*7+t)*.6*(1-k*.4),1.3+k*2.6,Math.cos(i*5)*.6);m.scale.setScalar(.4+k*1.3);m.material.opacity=.45*Math.sin(k*3.14)});
   const far=view==='shop', d=innerWidth<innerHeight?Math.min(1.9,innerHeight/innerWidth):1;
-  scene.background.set(far?SKY[TIMES[cfg.sky||0]][0]:0x8ed8d2);
+  scene.background.set(far?SKY[TIMES[cfg.sky||0]][0]:0x2a1a14);
   cam.position.set(far?80:0,(far?12:4.8)*d,(far?18:9)*d); cam.lookAt(far?80:0,.5,0);
   sun.position.set((far?80:0)+4,8,5); sun.target.position.x=far?80:0;
+  const athome=document.body.classList.contains('athome');
+  if(athome&&!matchMedia('(prefers-reduced-motion:reduce)').matches){cam.position.x=Math.sin(t*.22)*2.2;cam.lookAt(0,.5,0)}
+  fireLight.intensity=flames[0].visible?fire*.3*(1+.12*Math.sin(t*23)):0;
+  buzz=Math.max(0,buzz-dt);
+  if(unread()&&!isOpen()&&!athome){again-=dt;if(again<=0)ringPhone()}
+  phoneBody.position.x=buzz?Math.sin(t*75)*.05:0; phoneBody.rotation.z=buzz?Math.sin(t*63)*.09:0;
+  halo.material.opacity=unread()?.35+.35*Math.sin(t*6):0;
   if(far)chefs.forEach((c,i)=>c.arms[1].rotation.x=-1+(i===0||k2?Math.sin(t*8)*.4:0));
   R.render(scene,cam);
 })();
-setSky(); home();
+setSky(); home(); drawPhone();
 </script>
 </body>
 </html>
