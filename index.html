@@ -12,6 +12,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;font-family:'Baloo 2',system-ui,sans-serif;color:var(--ink);background:#2a1a14}
 canvas{position:fixed;inset:0;display:block}
+#fx{width:100%;height:100%}
 #top{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;pointer-events:none}
 #top span{background:var(--card);border-radius:20px;padding:4px 14px;font-weight:800}
 #panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(560px,94vw);max-height:52vh;overflow:auto;background:var(--card);border:3px solid var(--rani);border-radius:24px;padding:12px;text-align:center}
@@ -59,11 +60,20 @@ body.athome #top{display:none}
 #ping{position:fixed;right:12px;top:calc(48px + env(safe-area-inset-top,0px));z-index:4;animation:shake .5s infinite}
 @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
 @media (prefers-reduced-motion:reduce){#ping{animation:none}}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:3}
+.pop{position:fixed;left:50%;top:22%;z-index:4;pointer-events:none;font-weight:800;font-size:2rem;color:#ffd166;text-shadow:0 3px 0 #7c1d0c,0 0 18px #ff7a18;white-space:nowrap;animation:pop 1.2s forwards}
+@keyframes pop{0%{transform:translate(-50%,20px) scale(.5);opacity:0}20%{transform:translate(-50%,0) scale(1.2);opacity:1}100%{transform:translate(-50%,-50px) scale(1);opacity:0}}
+.meter{position:relative;height:26px;border-radius:13px;background:#3b1147;overflow:hidden;margin:8px 0;border:2px solid #ffd166}
+.meter i{position:absolute;top:0;bottom:0}
+.meter .good{background:#2fbf55}
+.op button{margin:0 4px 4px;font-size:1.2rem;padding:12px 24px;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{touch-action:none}
 </style>
 </head>
 <body>
 <div id="vig"></div>
-<div id="top"><span id="score">Score 0</span><span id="best">Best 0</span></div>
+<canvas id="fx"></canvas>
+<div id="top"><span id="score">Score 0</span><span id="lvl">Chef Lv 1</span><span id="best">Best 0</span></div>
 <div id="panel" aria-live="polite">Loading kitchen…</div>
 <button id="ping" hidden></button>
 <div id="phone" hidden role="dialog" aria-label="Order phone"><div class="device"><div class="scr" id="scr"></div></div></div>
@@ -182,7 +192,7 @@ function drop(color,name){
   }
 }
 function clearFood(){
-  bits.forEach(b=>pan.remove(b)); bits=[]; food.visible=spoon.visible=false; pan.visible=true; counterTop.clear(); resetGear(); view='kitchen'; onBoard=false; job++; shipping=false; wet=false; pourT=0; ride=0; served.position.x=0;
+  bits.forEach(b=>pan.remove(b)); bits=[]; food.visible=spoon.visible=false; pan.visible=true; counterTop.clear(); resetGear(); view='kitchen'; onBoard=false; job++; shipping=false; wet=false; op=null; board3d.visible=false; counterTop.visible=true; pourT=0; ride=0; served.position.x=0;
   served.clear();
 }
 const PLATES=['Steel thali','Banana leaf','Copper thali','Blue ceramic'],FLAMES=[['Blue gas',0x1f6fff,0x7fe0ff],['Wood fire',0xff4a00,0xffc21a],['Festival',0x8a2be2,0xff4fd8]],STIRS=['Circle','Zigzag','Figure 8'];
@@ -274,24 +284,111 @@ function placePhone(){const tall=innerWidth<innerHeight;phone3d.position.set(tal
 let ac;
 function beep(f){if(!sound)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.1,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.2)}catch(e){}}
 
+// Effects, levels and hands-on operations
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const fxc=$('fx'), fxg=fxc.getContext('2d'); let confetti=[];
+function popText(text){const d=document.createElement('div');d.className='pop';d.textContent=text;document.body.appendChild(d);setTimeout(()=>d.remove(),1200)}
+function party(n){if(calm)return;for(let i=0;i<n;i++)confetti.push({x:innerWidth/2,y:innerHeight*.3,vx:(Math.random()-.5)*520,vy:-Math.random()*420,a:Math.random()*6,life:2.2,c:['#ffd166','#ef476f','#06d6a0','#4cc9f0','#ff7a18'][i%5]})}
+function drawConfetti(dt){
+  if(fxc.width!==innerWidth||fxc.height!==innerHeight){fxc.width=innerWidth;fxc.height=innerHeight}
+  fxg.clearRect(0,0,fxc.width,fxc.height);
+  confetti=confetti.filter(q=>(q.life-=dt)>0);
+  confetti.forEach(q=>{q.vy+=600*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.a+=dt*9;fxg.save();fxg.translate(q.x,q.y);fxg.rotate(q.a);fxg.fillStyle=q.c;fxg.fillRect(-5,-3,10,6);fxg.restore()});
+}
+let parts=[];
+function burst(x,y,z,color,n,power=2.5,glow=false){
+  for(let i=0;i<n;i++){const m=new THREE.Sprite(new THREE.SpriteMaterial({map:puffTex,color,transparent:true,depthWrite:false,blending:glow?THREE.AdditiveBlending:THREE.NormalBlending}));
+    m.position.set(x,y,z);m.scale.setScalar(glow?.14:.22);scene.add(m);parts.push({m,vx:(Math.random()-.5)*power,vy:Math.random()*power+.5,vz:(Math.random()-.5)*power,life:.7+Math.random()*.4,g:glow?1:7})}
+}
+function moveParts(dt){parts=parts.filter(q=>{q.life-=dt;q.vy-=q.g*dt;q.m.position.x+=q.vx*dt;q.m.position.y+=q.vy*dt;q.m.position.z+=q.vz*dt;q.m.material.opacity=Math.min(1,q.life*2);if(q.life>0)return true;scene.remove(q.m);q.m.material.dispose();return false})}
+
+let xp=0; try{xp=+localStorage.getItem('rasoiXP')||0}catch(e){}
+const level_=()=>Math.floor(Math.sqrt(xp/250))+1;
+const TITLES=['Kitchen helper','Home cook','Tiffin chef','Spice master','Head chef','Rasoi Star'];
+const title_=()=>TITLES[Math.min(TITLES.length-1,level_()-1)];
+function gain(n){const was=level_();xp+=n;try{localStorage.setItem('rasoiXP',xp)}catch(e){}hud();if(level_()>was){popText('Level '+level_()+': '+title_()+'!');party(140)}}
+function bonus(n,text){score+=n;hud();popText(text+' +'+n)}
+
+// chopping and pouring
+let op=null;
+const CHOP='Onion,Tomato,Potato,Carrot,Ginger,Capsicum,Spinach,Coriander,Paneer,Mango,Cauliflower,Curry leaves'.split(',');
+const POUR='Water,Milk,Batter,Cream,Curd,Lemon juice,Sugar syrup'.split(',');
+const board3d=new THREE.Group();scene.add(board3d);board3d.position.set(0,-.05,2.65);board3d.visible=false;
+solid(rbox(2.7,.16,1.3,.06),0xb07a45,0,0,0,0,.6,board3d);
+const veg=new THREE.Group();board3d.add(veg);
+const knife=new THREE.Group();board3d.add(knife);
+solid(rbox(.06,.42,1,.02),0xdfe4ea,0,.2,0,1,.18,knife);solid(rbox(.14,.2,.5,.05),0x2b1b12,0,.3,.72,0,.5,knife);
+let chopT=0;
+function needsOp(name){return CHOP.includes(name)?'chop':POUR.includes(name)?'pour':''}
+function runOp(type,it,finished){
+  const token=job, grid=panel.querySelector('.grid'), msg=$('msg'), box=document.createElement('div');
+  box.className='op'; grid.style.display=msg.style.display='none'; panel.appendChild(box);
+  const end=(pts,text)=>{if(token!==job||!op)return;op=null;board3d.visible=false;counterTop.visible=true;box.remove();grid.style.display=msg.style.display='';if(pts)bonus(pts,text);else popText(text);finished()};
+  const colour=it[1];
+  if(type==='chop'){
+    box.innerHTML='<p><b>Chop the '+it[0].toLowerCase()+'!</b> Cut when the needle is in the green.</p><div class="meter"><i class="good" style="left:38%;width:24%"></i><i id="nd" style="width:7px;background:#fff"></i></div><p id="cuts">Cuts 0 of 4</p>';
+    veg.clear(); const pieces=[]; for(let i=0;i<5;i++){const m=solid(rough(Ball(.3),.08),colour,(i-2)*.2,.3,0,0,.45,veg);m.scale.set(.5,1,1);pieces.push(m)}
+    counterTop.visible=false; board3d.visible=true; knife.position.set(-.7,.55,0);
+    let cuts=0,good=0;
+    op={type,t:0,pos:0,
+      tick(dt){this.t+=dt;this.pos=Math.abs((this.t*.85)%2-1);const n=$('nd');if(n)n.style.left='calc('+this.pos*100+'% - 3px)'},
+      act(){const hit=this.pos>.36&&this.pos<.64;if(hit)good++;cuts++;chopT=.22;
+        const x=-.3+(cuts-1)*.2;knife.position.x=x;pieces.forEach(m=>{if(m.position.x>x)m.position.x+=.09;else m.position.x-=.03});
+        burst(x,.45,2.65,colour,10,2);beep(hit?600+cuts*80:220);$('cuts').textContent='Cuts '+cuts+' of 4'+(hit?' · Clean cut!':' · A bit rough');
+        if(cuts===4){op.done=true;setTimeout(()=>end(good*5,good===4?'Chef knife skills!':'Chopped'),350)}}};
+    button('🔪 Chop',()=>{if(op&&!op.done)op.act()},box);
+  }else{
+    box.innerHTML='<p><b>Pour the '+it[0].toLowerCase()+'.</b> Hold the button and let go in the green.</p><div class="meter"><i class="good" style="left:62%;width:22%"></i><i id="nd" style="left:0;width:0;background:#'+colour.toString(16).padStart(6,'0')+'"></i></div>';
+    op={type,v:0,hold:false,
+      tick(dt){if(!this.hold||this.done)return;this.v+=dt*.45;$('nd').style.width=Math.min(1,this.v)*100+'%';pourShow(colour,true);if(Math.random()<.35)burst(.35,1.1+level,0,colour,1,1.4);if(this.v>=1){this.done=true;burst(0,1.1,0,colour,24,4);setTimeout(()=>end(0,'Oops, too much!'),350)}},
+      release(){if(!this.hold||this.done)return;this.hold=false;if(this.v<.62){popText('A little more');return}this.done=true;const ok=this.v<=.84;setTimeout(()=>end(ok?15:0,ok?'Perfect pour!':'A bit much'),300)}};
+    const b=button('🫗 Hold to pour',()=>{},box), down=()=>{if(op&&!op.done)op.hold=true}, up_=()=>{if(op&&op.release)op.release()};
+    b.addEventListener('pointerdown',e=>{try{b.setPointerCapture(e.pointerId)}catch(x){}down()});
+    b.addEventListener('pointerup',up_);b.addEventListener('pointercancel',up_);b.addEventListener('blur',up_);b.addEventListener('contextmenu',e=>e.preventDefault());
+    b.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();down()}});b.addEventListener('keyup',up_);
+  }
+  button('← Back',menu,box);
+}
+
+// garnishing before serving
+const GARNISH={Coriander:0x3f9142,Cashews:0xf2d7a0,Saffron:0xe8590c,Cream:0xfff8ee,'Rose petals':0xe0406a,Pomegranate:0xb3122e};
+let topping='Coriander', drops=0;
+function addGarnish(point){
+  if(state!=='garnish'||drops>=12)return;
+  const c=GARNISH[topping];
+  for(let i=0;i<7;i++){const geo=topping==='Cashews'?new THREE.TorusGeometry(.09,.04,8,12,3.4):topping==='Saffron'?Cyl(.012,.018,.22):Ball(topping==='Pomegranate'?.06:.075);
+    const m=solid(geo,c,point.x+(Math.random()-.5)*.36,point.y+.05,point.z+(Math.random()-.5)*.36,0,.35,served);
+    if(topping==='Coriander'||topping==='Rose petals')m.scale.set(1.3,.25,.8); if(topping==='Cream')m.scale.set(1.4,.4,1.4);
+    m.rotation.set(1.57,Math.random()*6,Math.random()*6); if(served.worldToLocal)served.worldToLocal(m.position)}
+  burst(point.x,point.y+.3,point.z,c,8,1.6); drops++; beep(500+drops*40); if(drops<=8)bonus(5,topping);
+  const left=$('left'); if(left)left.textContent=drops+' of 12 sprinkles';
+}
+function garnish(next){
+  state='garnish'; drops=0; served.rotation.y=0;
+  const g=screen('<p><b>Decorate your '+dish.name+'!</b> Pick a topping, then tap the dish.</p><p id="left">0 of 12 sprinkles</p>');
+  const picks=Object.keys(GARNISH).map(n=>{const b=button(n,()=>{topping=n;picks.forEach(x=>x.style.outline='');b.style.outline='4px solid #ffb703'},g);if(n===topping)b.style.outline='4px solid #ffb703';return b});
+  button('✨ Sprinkle',()=>addGarnish({x:(Math.random()-.5)*1.6,y:1.45,z:(Math.random()-.5)*1.2}),g);
+  button('🍽 Serve',()=>{if(state!=='garnish')return;state='end';party(90);next()},g);
+}
+
 // Game
 let dish, step=0, score=0, best=0, state='menu', heat=20, done=0, burn=0;
 try{best=+localStorage.getItem('rasoiBest')||0}catch(e){}
-function hud(){$('score').textContent='Score '+score;$('best').textContent='Best '+best}
+function hud(){$('score').textContent='Score '+score;$('best').textContent='Best '+best;$('lvl').textContent='Chef Lv '+level_()}
 function button(label,fn,parent){const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);parent.appendChild(b);return b}
 function screen(html){panel.className='';document.body.classList.remove('athome');panel.innerHTML=html+'<div class="grid"></div>';return panel.querySelector('.grid')}
 
 function home(){
   order=null; state='menu'; $('phone').hidden=true; $('ping').hidden=true; clearFood(); score=0; hud();
   dish=DISHES[Math.random()*DISHES.length|0]; plate();
-  screen('<div class="logo"><small>3D INDIAN COOKING GAME</small><h1>Rasoi Star</h1><p>'+DISHES.length+' dishes from across India</p><div class="stats"><span>🏆 Best '+best+'</span><span>🪙 '+coins+' coins</span><span>📅 Day '+(day+1)+'</span></div></div><div class="menu"><div>Today’s special: <b>'+dish.name+'</b> from '+dish.from+'</div></div>');
+  screen('<div class="logo"><small>3D INDIAN COOKING GAME</small><h1>Rasoi Star</h1><p>'+DISHES.length+' dishes from across India</p><div class="stats"><span>🏆 Best '+best+'</span><span>🪙 '+coins+' coins</span><span>📅 Day '+(day+1)+'</span><span>👨‍🍳 Lv '+level_()+' '+title_()+'</span></div></div><div class="menu"><div>Today’s special: <b>'+dish.name+'</b> from '+dish.from+'</div></div>');
   panel.className='home'; document.body.classList.add('athome');
   const m=panel.querySelector('.menu'), row=()=>{const r=document.createElement('div');r.className='row';m.appendChild(r);return r};
   button('▶ Story mode',story,m).className='play';
   const r1=row(); button('🍳 Free cooking',menu,r1); button('⭐ Cook the special',()=>start(dish),r1);
   const r2=row(), g=document.createElement('div');
   button('⚙ Settings',()=>g.hidden=!g.hidden,r2).className='dim';
-  button('❔ How to play',()=>{const h=screen('<p>Pick a dish, add ingredients in order, then follow each step: choose Low, Medium or High flame and tap the action button. Avoid too much heat to earn 3 stars.</p><p>In Story mode, orders arrive on the phone in your kitchen. When it vibrates, tap it, accept the order and cook.</p>');button('Back',home,h)},r2).className='dim';
+  button('❔ How to play',()=>{const h=screen('<p>Pick a dish, add ingredients in order, then follow each step: choose Low, Medium or High flame and tap the action button. Avoid too much heat to earn 3 stars.</p><p>Chop vegetables in the green zone, hold to pour liquids, draw circles on the screen to stir, swipe up to toss or flip, and tap the finished dish to decorate it.</p><p>In Story mode, orders arrive on the phone in your kitchen. When it vibrates, tap it, accept the order and cook.</p>');button('Back',home,h)},r2).className='dim';
   g.className='grid'; g.hidden=true; m.appendChild(g);
   const cycle=(label,list,get,set)=>button(label+': '+list[get()],b=>{set((get()+1)%list.length);b.textContent=label+': '+list[get()]},g);
   button('Kitchen: '+THEMES[theme].name,b=>{theme=(theme+1)%THEMES.length;applyTheme();b.textContent='Kitchen: '+THEMES[theme].name;try{localStorage.setItem('rasoiTheme',theme)}catch(e){}},g);
@@ -311,11 +408,15 @@ function start(d){
   const g=screen('<p id="msg"></p>');
   const next=()=>$('msg').textContent='Add '+d.items[step][0]+' ('+(step+1)+' of '+d.items.length+')';
   [...d.items].sort(()=>Math.random()-.5).forEach(it=>button(it[0],b=>{
-    if(state!=='add')return;
+    if(state!=='add'||op)return;
     if(it!==d.items[step]){score=Math.max(0,score-5);beep(150);hud();$('msg').textContent='Oops! We need '+d.items[step][0]+' first.';return}
+    const add=()=>{
     b.disabled=true; bowls[d.items.indexOf(it)].visible=false; score+=20; beep(400+step*90); drop(it[1],it[0]); hud();
     food.visible=true; if(step===0)food.material.color.set(it[1]); else food.material.color.lerp(new THREE.Color(it[1]),.35);
-    if(++step===d.items.length){state='wait';setTimeout(cook,900)}else next();
+    burst(0,1.2+level,0,it[1],18,3);
+    if(++step===d.items.length){state='wait';const token=job;setTimeout(()=>{if(token===job)cook()},900)}else next();
+    };
+    const type=needsOp(it[0]); if(type)runOp(type,it,add); else add();
   },g).style.borderBottom='6px solid #'+it[1].toString(16).padStart(6,'0'));
   next(); prep(d); button('← Back',menu,g);
 }
@@ -603,10 +704,13 @@ function finish(){
   state='end'; const stars=burn<1?3:burn<3?2:1;
   score+=stars*50; if(score>best){best=score;try{localStorage.setItem('rasoiBest',best)}catch(e){}}
   hud(); plate(); [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f),i*150));
+  const done_=()=>{gain(score);if(score>best){best=score;try{localStorage.setItem('rasoiBest',best)}catch(e){}hud()}
   if(order){ready(stars);return}
   const g=screen('<h1>'+'⭐'.repeat(stars)+'</h1><p>'+['Tasty, but a bit burnt.','Very good cooking!','Wah! Perfect '+dish.name.toLowerCase()+'!'][stars-1]+'</p>');
   button('Cook again',()=>start(dish),g);
   button('Plate: '+PLATES[plateStyle],b=>{plateStyle=(plateStyle+1)%4;b.textContent='Plate: '+PLATES[plateStyle];served.clear();plate()},g); button('Menu',menu,g);
+  };
+  garnish(done_);
 }
 
 function resize(){
@@ -615,6 +719,25 @@ function resize(){
   cam.setViewOffset(w,h,0,h*.14,w,h); cam.updateProjectionMatrix(); placePhone();
 }
 addEventListener('resize',resize); resize();
+
+let drag=null;
+const chef=R.domElement;
+chef.addEventListener('pointerdown',e=>{
+  if(op&&op.type==='chop'&&!op.done&&!hitPhone(e)){op.act();return}
+  if(state==='garnish'){ray.setFromCamera(ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1),cam);const h=ray.intersectObject(served,true)[0];if(h&&h.point)addGarnish(h.point);return}
+  if(state==='cook'&&!hitPhone(e)){drag={x:e.clientX,y:e.clientY,a:null,turn:0,used:false};try{chef.setPointerCapture(e.pointerId)}catch(x){}}
+});
+chef.addEventListener('pointermove',e=>{
+  if(!drag||state!=='cook'||!$('main'))return;
+  const c={x:innerWidth/2,y:innerHeight*.36}, a=Math.atan2(e.clientY-c.y,e.clientX-c.x), kindOf=$('main').textContent;
+  if(['Stir','Spread','Blend'].includes(kindOf)){
+    if(drag.a!==null){let d=a-drag.a;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;drag.turn+=d;if(Math.abs(drag.turn)>4.5){drag.turn=0;$('main').click()}}
+    drag.a=a;
+  }else if(!drag.used&&drag.y-e.clientY>60){drag.used=true;$('main').click()}
+});
+['pointerup','pointercancel'].forEach(n=>chef.addEventListener(n,()=>drag=null));
+const camNow=new THREE.Vector3(0,4.8,9), lookNow=new THREE.Vector3(0,.5,0), camTo=new THREE.Vector3(), lookTo=new THREE.Vector3();
+let sparkT=0;
 
 const clock=new THREE.Clock();
 (function loop(){
@@ -647,14 +770,23 @@ const clock=new THREE.Clock();
   animateLiquid(dt,t); dhand.visible=ride>0;
   if(ride===1){served.rotation.y=0;dhand.position.x=Math.min(-1.9,dhand.position.x+dt*3.2)}
   else if(ride===2){dhand.position.x-=dt*4;served.position.x-=dt*4}
-  else served.rotation.y+=dt*.35;
-  steam.forEach((m,i)=>{const k=(t*.3+i/18)%1;m.visible=state==='cook'||state==='end';m.position.set(Math.sin(i*7+t)*.6*(1-k*.4),1.3+k*2.6,Math.cos(i*5)*.6);m.scale.setScalar(.4+k*1.3);m.material.opacity=.45*Math.sin(k*3.14)});
+  else if(state!=='garnish')served.rotation.y+=dt*.35;
+  steam.forEach((m,i)=>{const k=(t*.3+i/18)%1;m.visible=state==='cook'||state==='end'||state==='garnish';m.position.set(Math.sin(i*7+t)*.6*(1-k*.4),1.3+k*2.6,Math.cos(i*5)*.6);m.scale.setScalar(.4+k*1.3);m.material.opacity=.45*Math.sin(k*3.14)});
   const far=view==='shop', d=innerWidth<innerHeight?Math.min(1.9,innerHeight/innerWidth):1;
   scene.background.set(far?SKY[TIMES[cfg.sky||0]][0]:0x2a1a14);
-  cam.position.set(far?80:0,(far?12:4.8)*d,(far?18:9)*d); cam.lookAt(far?80:0,.5,0);
+  // camera shot for each stage: [height, distance, look y, look z]
+  const shot=far?[12,18,.5,0]:op&&op.type==='chop'?[4,6,0,2.2]:state==='garnish'?[6,5.6,.8,0]:state==='cook'?[5,7.6,.7,0]:state==='end'?[4.2,7.8,.7,0]:[4.8,9,.5,0];
+  const x0=far?80:0;
+  camTo.set(x0,shot[0]*d,shot[1]*d); lookTo.set(x0,shot[2],shot[3]);
+  const k=calm||far!==(camNow.x>40)?1:Math.min(1,dt*3.5);
+  camNow.lerp(camTo,k); lookNow.lerp(lookTo,k); cam.position.copy(camNow); cam.lookAt(lookNow);
+  if(op)op.tick(dt);
+  chopT=Math.max(0,chopT-dt); knife.position.y=chopT?.2:.55;
+  sparkT-=dt; if(sparkT<=0&&flames[0].visible){sparkT=.12;const a=Math.random()*6.28;burst(Math.cos(a)*1.5,.5,Math.sin(a)*1.5,flames[1].material.color.getHex(),1,.8,true)}
+  moveParts(dt); drawConfetti(dt);
   sun.position.set((far?80:0)+4,8,5); sun.target.position.x=far?80:0;
   const athome=document.body.classList.contains('athome');
-  if(athome&&!matchMedia('(prefers-reduced-motion:reduce)').matches){cam.position.x=Math.sin(t*.22)*2.2;cam.lookAt(0,.5,0)}
+  if(athome&&!calm){cam.position.x=Math.sin(t*.22)*2.2;cam.lookAt(lookNow)}
   fireLight.intensity=flames[0].visible?fire*.3*(1+.12*Math.sin(t*23)):0;
   buzz=Math.max(0,buzz-dt);
   if(unread()&&!isOpen()&&!athome){again-=dt;if(again<=0)ringPhone()}
