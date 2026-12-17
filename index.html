@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rasoi Star: 3D Indian Cooking Game</title>
+<meta name="claude:search" content="A 3D Indian cooking game where players add ingredients in order, control the flame and earn stars. Dishes are masala chai, dosa, vegetable biryani and gulab jamun, in a bright playful kitchen.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#3b1147;--card:#fff8fc;--rani:#d6176e;--haldi:#ffb703;--peacock:#007f86;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--ink:#ffe8f5;--card:#2d1238;--rani:#e0257c;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font-family:'Baloo 2',system-ui,sans-serif;color:var(--ink);background:#8ed8d2}
+canvas{position:fixed;inset:0;display:block}
+#top{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;pointer-events:none}
+#top span{background:var(--card);border-radius:20px;padding:4px 14px;font-weight:800}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(560px,94vw);max-height:52vh;overflow:auto;background:var(--card);border:3px solid var(--rani);border-radius:24px;padding:12px;text-align:center}
+h1{margin:0;font-size:2rem;color:var(--rani)}
+p{margin:4px 0 10px}
+.grid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+button{font:800 1rem 'Baloo 2',system-ui,sans-serif;border:0;border-radius:16px;padding:10px 16px;background:var(--rani);color:#fff;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.93)}
+button:focus-visible{outline:3px solid var(--peacock)}
+button:disabled{opacity:.35}
+#bar{position:relative;height:18px;border-radius:9px;background:#ccc;overflow:hidden;margin:8px 0}
+#zone{position:absolute;left:45%;width:30%;height:100%;background:#3bb54a}
+#needle{position:absolute;width:6px;height:100%;background:#3b1147}
+progress{width:100%;accent-color:var(--haldi)}
+.hero{background:linear-gradient(120deg,#ff7a18,#d6176e,#6a1b9a);border-radius:16px;padding:8px;color:#fff}
+.hero h1{color:#fff;font-size:2.8rem;line-height:1.1;text-shadow:0 4px 0 rgba(0,0,0,.3)}.hero p{margin:0}
+button{background:linear-gradient(var(--rani),#8e0f4a);box-shadow:0 4px 0 #5c0a30,0 6px 10px rgba(0,0,0,.25);margin-bottom:4px}
+.msg{background:#fff;color:#222;border-left:6px solid #ff7a18;border-radius:12px;padding:10px;text-align:left;margin-bottom:10px}
+</style>
+</head>
+<body>
+<div id="top"><span id="score">Score 0</span><span id="best">Best 0</span></div>
+<div id="panel" aria-live="polite">Loading kitchen…</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), panel=$('panel');
+const DISHES=[
+ {name:'Masala chai',look:'chai',from:'All India',base:0x8a5a3b,items:[['Water',0x9ad8ff],['Ginger',0xd9b36c],['Tea leaves',0x3a2416],['Milk',0xfff6e5],['Sugar',0xffffff]]},
+ {name:'Masala dosa',look:'dosa',from:'South India',base:0xf2c879,items:[['Batter',0xfff1cf],['Ghee',0xffd23f],['Potato',0xf4c430],['Onion',0xc66b9e],['Curry leaves',0x2f7d32]]},
+ {name:'Veg biryani',look:'mound',from:'Hyderabad',base:0xe9a23b,items:[['Ghee',0xffd23f],['Onion',0xc66b9e],['Carrot',0xff7a1a],['Peas',0x4caf50],['Rice',0xfffaf0],['Saffron',0xe8590c]]},
+ {name:'Idli',look:'idli',from:'Tamil Nadu',base:0xfbf7ec,items:[['Batter',0xfff8e8],['Salt',0xffffff],['Ghee',0xffd23f],['Curry leaves',0x2f7d32]]},
+ {name:'Poha',look:'mound',from:'Maharashtra',base:0xf2cc45,items:[['Ghee',0xffd23f],['Onion',0xc66b9e],['Peas',0x4caf50],['Poha',0xfff3c4],['Coriander',0x3f9142]]},
+ {name:'Paneer butter masala',look:'curry',chunk:0xfff0c9,from:'Punjab',base:0xd9581e,items:[['Ghee',0xffd23f],['Onion',0xc66b9e],['Tomato',0xd62828],['Paneer',0xfff4d6],['Cream',0xfff8ee]]},
+ {name:'Chole',look:'curry',chunk:0xd9a55b,from:'Delhi',base:0x8a4b1f,items:[['Ghee',0xffd23f],['Onion',0xc66b9e],['Tomato',0xd62828],['Chickpeas',0xd9a55b],['Coriander',0x3f9142]]},
+ {name:'Kheer',look:'curry',chunk:0xe8a33b,from:'All India',base:0xf7e7c1,items:[['Milk',0xfff6e5],['Rice',0xfffaf0],['Sugar',0xffffff],['Cardamom',0x8fae5a],['Saffron',0xe8590c]]},
+ {name:'Rasgulla',look:'balls',ball:0xfffdf4,syrup:0xf3ead2,from:'Bengal and Odisha',base:0xfff6e0,items:[['Milk',0xfff6e5],['Lemon juice',0xf6ee6a],['Water',0x9ad8ff],['Sugar',0xffffff],['Cardamom',0x8fae5a]]},
+ {name:'Pav bhaji',look:'curry',chunk:0xffdf80,from:'Mumbai',base:0xc0431b,items:[['Butter',0xffe27a],['Onion',0xc66b9e],['Tomato',0xd62828],['Potato',0xf4c430],['Capsicum',0x3f8f2f],['Peas',0x4caf50]]},
+ {name:'Dal tadka',look:'curry',chunk:0xb3261e,from:'All India',base:0xe0a81c,items:[['Dal',0xf2b830],['Water',0x9ad8ff],['Ghee',0xffd23f],['Cumin',0x6b4a2b],['Tomato',0xd62828],['Coriander',0x3f9142]]},
+ {name:'Palak paneer',look:'curry',chunk:0xfff4d6,from:'Punjab',base:0x3f6b1f,items:[['Ghee',0xffd23f],['Onion',0xc66b9e],['Spinach',0x2f6b25],['Paneer',0xfff4d6],['Cream',0xfff8ee]]},
+ {name:'Rajma',look:'curry',chunk:0x6e1f14,from:'Jammu and Delhi',base:0x8c2f18,items:[['Ghee',0xffd23f],['Onion',0xc66b9e],['Ginger',0xd9b36c],['Tomato',0xd62828],['Kidney beans',0x6e1f14]]},
+ {name:'Upma',look:'mound',from:'South India',base:0xf0dfae,items:[['Ghee',0xffd23f],['Curry leaves',0x2f7d32],['Onion',0xc66b9e],['Water',0x9ad8ff],['Semolina',0xf3e2ad]]},
+ {name:'Lemon rice',look:'mound',from:'Andhra Pradesh',base:0xf4cf2e,items:[['Ghee',0xffd23f],['Peanuts',0xb9773f],['Curry leaves',0x2f7d32],['Rice',0xfffaf0],['Lemon juice',0xf6ee6a]]},
+ {name:'Sambar',look:'curry',chunk:0xff7a1a,from:'Tamil Nadu',base:0xc9671c,items:[['Dal',0xf2b830],['Water',0x9ad8ff],['Onion',0xc66b9e],['Carrot',0xff7a1a],['Tomato',0xd62828],['Curry leaves',0x2f7d32]]},
+ {name:'Aloo gobi',look:'curry',chunk:0xf7ecc4,from:'North India',base:0xd99a1f,items:[['Ghee',0xffd23f],['Cumin',0x6b4a2b],['Potato',0xf4c430],['Cauliflower',0xf7ecc4],['Coriander',0x3f9142]]},
+ {name:'Khichdi',look:'mound',from:'Gujarat',base:0xe6bd45,items:[['Ghee',0xffd23f],['Cumin',0x6b4a2b],['Rice',0xfffaf0],['Dal',0xf2b830],['Water',0x9ad8ff]]},
+ {name:'Carrot halwa',look:'mound',from:'North India',base:0xd9541a,items:[['Ghee',0xffd23f],['Carrot',0xff7a1a],['Milk',0xfff6e5],['Sugar',0xffffff],['Cardamom',0x8fae5a]]},
+ {name:'Mango lassi',look:'chai',liquid:0xffb52e,from:'Punjab',base:0xffb52e,items:[['Curd',0xfffdf5],['Mango',0xffa61a],['Sugar',0xffffff],['Cardamom',0x8fae5a]]},
+ {name:'Samosa',look:'samosa',from:'All India',base:0xc98a2e,items:[['Flour',0xfff8e7],['Ghee',0xffd23f],['Potato',0xf4c430],['Peas',0x4caf50],['Cumin',0x6b4a2b]]},
+ {name:'Gulab jamun',look:'balls',ball:0x7a2e0e,syrup:0xe89b2d,from:'North India',base:0x8b3a14,items:[['Khoya',0xf6e3b4],['Flour',0xfff8e7],['Milk',0xfff6e5],['Ghee',0xffd23f],['Sugar syrup',0xe89b2d]]}
+];
+
+// 3D kitchen
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8ed8d2);
+const cam=new THREE.PerspectiveCamera(45,1,.1,100);
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2)); R.shadowMap.enabled=true; document.body.prepend(R.domElement);
+scene.add(new THREE.HemisphereLight(0xfff4e6,0x55403a,.35));
+const sun=new THREE.DirectionalLight(0xffffff,.6); sun.position.set(4,8,5); sun.castShadow=true; scene.add(sun);
+const grainTex=tex(g=>{g.fillStyle='#eee';g.fillRect(0,0,256,256);for(let i=0;i<2600;i++){const v=Math.random()<.5?255:190;g.fillStyle='rgba('+v+','+v+','+v+',.6)';g.beginPath();g.arc(Math.random()*256,Math.random()*256,Math.random()*3,0,7);g.fill()}},2,2);
+const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.5,map:grainTex,bumpMap:grainTex,bumpScale:.025});
+{const e=new THREE.Scene();e.background=new THREE.Color(0x665550);
+ [[0,8,0,8,0xffffff],[-8,3,4,5,0xffe0b0],[8,3,2,4,0xbfdcff]].forEach(([x,y,z,w,c])=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w),new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);e.add(m)});
+ scene.environment=new THREE.PMREMGenerator(R).fromScene(e,.04).texture}
+function rough(geo,amt){const p=geo.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),k=1+amt*Math.sin(x*23+y*7)*Math.sin(y*19+z*17)+amt*.5*Math.sin(z*41+x*31);p.setXYZ(i,x*k,y*k,z*k)}geo.computeVertexNormals();return geo}
+function mesh(geo,c,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
+const Box=(a,b,c)=>new THREE.BoxGeometry(a,b,c), Cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,40), Ball=r=>new THREE.SphereGeometry(r,32,24);
+
+function tex(draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=256;draw(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const wood=col=>tex(g=>{g.fillStyle=col;g.fillRect(0,0,256,256);for(let i=0;i<90;i++){g.strokeStyle='rgba(40,15,0,'+Math.random()*.3+')';g.lineWidth=Math.random()*3;const y=Math.random()*256;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(80,y+8,170,y-8,256,y);g.stroke()}},3,1);
+const stone=col=>tex(g=>{g.fillStyle=col;g.fillRect(0,0,256,256);for(let i=0;i<1800;i++){g.fillStyle=i%2?'rgba(255,255,255,.25)':'rgba(0,0,0,.12)';g.fillRect(Math.random()*256,Math.random()*256,2,2)}},3,2);
+const tiles=(a,b)=>tex(g=>{g.fillStyle=b;g.fillRect(0,0,256,256);g.fillStyle=a;for(let x=0;x<2;x++)for(let y=0;y<2;y++)g.fillRect(x*128+4,y*128+4,120,120)},8,4);
+const THEMES=[{name:'Modern',wall:['#e8f1f2','#9fb3b8'],wood:'#b07a4a',top:'#d9d6d0'},{name:'Village',wall:['#b5623c','#7a3b22'],wood:'#7a4a25',top:'#9a7b64'},{name:'Royal',wall:['#14606b','#d4af37'],wood:'#4a1f2e',top:'#efe6d2'},{name:'Dhaba',wall:['#c8442b','#f2b134'],wood:'#6b3b16',top:'#8d8880'},{name:'Kerala',wall:['#f3ead6','#2e6b3f'],wood:'#5a2c12',top:'#3c3c3c'},{name:'Festival',wall:['#c2185b','#ffb300'],wood:'#8e2463',top:'#fff1d6'},{name:'Night',wall:['#1d2340','#56608f'],wood:'#2b2b36',top:'#54545f'}];
+let theme=0, sound=true;
+try{theme=(+localStorage.getItem('rasoiTheme')||0)%7}catch(e){}
+const counter=mesh(Box(12,1,6),0xffffff,0,-.8,0), slab=mesh(Box(12.2,.15,6.2),0xffffff,0,-.25,0), wall=mesh(new THREE.PlaneGeometry(24,12),0xffffff,0,3,-3.6);
+function applyTheme(){const t=THEMES[theme];[[counter,wood(t.wood)],[slab,stone(t.top)],[wall,tiles(...t.wall)]].forEach(([m,x])=>{m.material.map=x;m.material.needsUpdate=true})}
+applyTheme();
+R.shadowMap.type=THREE.PCFSoftShadowMap; R.toneMapping=THREE.ACESFilmicToneMapping; R.toneMappingExposure=1.15; sun.shadow.mapSize.set(2048,2048);
+mesh(Box(7,.12,.7),0x6b3f22,0,5.6,-3.2);
+[-3,-2,-1,1,2,3].forEach((x,i)=>{mesh(Cyl(.3,.3,.7),[0xb5651d,0xd4a017,0x8b1e0f,0x556b2f,0xe8dcc0,0x3a2416][i],x,6,-3.2);mesh(Cyl(.32,.32,.1),0x999999,x,6.4,-3.2)});
+function rbox(w,h,d,r){const a=w/2-r,b=h/2-r,q=new THREE.Shape();q.moveTo(-a,-h/2);q.lineTo(a,-h/2);q.quadraticCurveTo(w/2,-h/2,w/2,-b);q.lineTo(w/2,b);q.quadraticCurveTo(w/2,h/2,a,h/2);q.lineTo(-a,h/2);q.quadraticCurveTo(-w/2,h/2,-w/2,b);q.lineTo(-w/2,-b);q.quadraticCurveTo(-w/2,-h/2,-a,-h/2);const g=new THREE.ExtrudeGeometry(q,{depth:d-2*r,bevelThickness:r,bevelSize:r*.7,bevelOffset:-r*.7,bevelSegments:4,curveSegments:8});g.center();return g}
+function solid(geo,c,x,y,z,metal=0,r=.4,parent=scene){const m=mesh(geo,c,x,y,z,parent);Object.assign(m.material,{map:null,bumpMap:null,metalness:metal,roughness:r});return m}
+sun.shadow.camera.left=sun.shadow.camera.bottom=-9;sun.shadow.camera.right=sun.shadow.camera.top=9;sun.shadow.bias=-.0005;
+const grate=new THREE.Group();scene.add(grate);
+solid(rbox(5.4,.34,3.9,.14),0xb9bec6,0,0,0,.85,.28);                 // stove body
+solid(rbox(5,.04,3.5,.015),0x15161a,0,.18,0,.3,.08);                  // glass top
+solid(Cyl(1.05,1.15,.12),0x55585f,0,.24,0,.8,.35); solid(Cyl(.55,.6,.14),0x222222,0,.3,0,.6,.5);
+for(let i=0;i<4;i++){const a=i*Math.PI/2+.785;const g=solid(rbox(1.2,.14,.16,.04),0x17171a,Math.cos(a)*1.45,.5,Math.sin(a)*1.45,.7,.45,grate);g.rotation.y=-a;solid(Cyl(.08,.1,.3),0x17171a,Math.cos(a)*1.95,.33,Math.sin(a)*1.95,.7,.45,grate)}
+[-1.6,-.8,.8,1.6].forEach(x=>{const k=solid(Cyl(.2,.23,.22),0x1c1c20,x,0,2.04,.5,.3);k.rotation.x=1.57;solid(Box(.04,.18,.04),0xffffff,x,0,2.17)});
+[-4.8,4.8].forEach((x,n)=>{                                            // cabinets and crates
+  solid(rbox(2.4,2,.9,.08),n?0x8a5230:0x2f6f73,x,4,-3.1,0,.35);
+  [-.55,.55].forEach(dx=>{solid(rbox(1,1.75,.08,.03),n?0xa3653d:0x3d8a8f,x+dx,4,-2.62,0,.3);solid(rbox(.07,.5,.08,.02),0xd4af37,x+dx*.35,4,-2.54,1,.25)});
+  solid(rbox(1.6,.55,1.4,.06),0x9b6a3c,x,.1,.9,0,.7);
+  for(let i=0;i<9;i++){const v=solid(rough(Ball(.24),.04),n?0xc81d1d:0xc9892f,x-.45+(i%3)*.45,.45,.5+(i/3|0)*.4,0,.35);v.scale.y=.85}
+});
+[[-3.6,0xd62828,-.4],[-2.9,0xf4a300,-2.4],[3,0x2a9d8f,-2.4],[3.7,0x7b2cbf,-.5]].forEach(([x,c,z])=>{   // storage boxes
+  solid(rbox(.62,.8,.62,.1),c,x,.23,z,.6,.3);solid(rbox(.68,.14,.68,.05),0xd9dde3,x,.7,z,.9,.2);solid(Box(.4,.28,.02),0xfff6dd,x,.25,z+.32)});
+solid(rbox(3.6,.5,1.3,.12),0xc4c8ce,0,5.1,-3,.85,.3); solid(rbox(1.2,1.6,.8,.05),0xb0b5bc,0,6.1,-3.2,.85,.3); // chimney
+[-4,-3,3,4].forEach((x,i)=>{                    // spice jars
+  mesh(Cyl(.4,.4,.9),[0xe63946,0xffb703,0x2a9d8f,0x8d5524][i],x,.3,-1.6);
+  mesh(Cyl(.43,.43,.15),0xc0c0c0,x,.82,-1.6);
+});
+
+const flames=[];
+for(let i=0;i<14;i++){const a=i/14*Math.PI*2;
+  const f=mesh(new THREE.ConeGeometry(.14,.5,8),i%2?0x2f8bff:0xff9f1c,Math.cos(a)*1.4,.35,Math.sin(a)*1.4);
+  f.material.emissive.copy(f.material.color);Object.assign(f.material,{transparent:true,opacity:.95}); flames.push(f);}
+
+
+const pan=new THREE.Group(); scene.add(pan); pan.position.y=.7;
+Object.assign(mesh(Cyl(1.7,1.35,.25),0x3a3a42,0,0,0,pan).material,{metalness:.85,roughness:.3});
+const rim=mesh(new THREE.TorusGeometry(1.7,.11,12,48),0x777788,0,.2,0,pan); rim.rotation.x=Math.PI/2;
+mesh(Box(1.6,.15,.3),0x6b3f22,2.4,.15,0,pan);
+const food=mesh(Cyl(1.5,1.4,.3),0xffffff,0,.15,0,pan); food.visible=false;
+const spoon=new THREE.Group(); pan.add(spoon); spoon.visible=false;
+mesh(Cyl(.07,.07,1.8),0xb5793c,0,1,0,spoon); mesh(Ball(.25),0xb5793c,0,.15,0,spoon).scale.y=.4;
+
+let bits=[], served=new THREE.Group(); scene.add(served);
+function drop(color,name){
+  const is=l=>l.split(',').includes(name);
+  const liquid=is('Water,Milk,Ghee,Butter,Curd,Batter,Cream,Sugar syrup,Lemon juice'), grain=is('Rice,Sugar,Salt,Poha,Flour,Khoya,Semolina,Cumin'), leaf=is('Tea leaves,Curry leaves,Coriander,Spinach'), cube=is('Mango,Carrot,Potato,Paneer,Ginger');
+  pourShow(color,liquid); if(liquid)return;
+  const n=grain?60:25;
+  for(let i=0;i<n;i++){
+    const a=Math.random()*6.28, r=Math.sqrt(Math.random())*1.2;
+    const geo=cube?rbox(.24,.2,.24,.06):name==='Onion'?new THREE.TorusGeometry(.16,.035,6,16,4):name==='Saffron'?Cyl(.015,.025,.3):Ball(grain?.065:liquid?.1:.17);
+    const m=mesh(cube||name==='Onion'?geo:rough(geo,.14),color,Math.cos(a)*r,3+Math.random()*1.5,Math.sin(a)*r,pan);
+    if(leaf)m.scale.set(1.2,.15,.6); if(grain)m.scale.set(2,.8,.8); if(liquid){m.scale.y=.3;m.material.roughness=.1}
+    m.rotation.set(name==='Onion'||name==='Saffron'?1.57:0,Math.random()*6,0);
+    m.userData={v:0,floor:.24+Math.random()*.08}; bits.push(m);
+  }
+}
+function clearFood(){
+  bits.forEach(b=>pan.remove(b)); bits=[]; food.visible=spoon.visible=false; pan.visible=true; counterTop.clear(); resetGear(); view='kitchen'; onBoard=false; job++; wet=false; pourT=0; ride=0; served.position.x=0;
+  served.clear();
+}
+const PLATES=['Steel thali','Banana leaf','Copper thali','Blue ceramic'],FLAMES=[['Blue gas',0x1f6fff,0x7fe0ff],['Wood fire',0xff4a00,0xffc21a],['Festival',0x8a2be2,0xff4fd8]],STIRS=['Circle','Zigzag','Figure 8'];
+let plateStyle=0, flameStyle=0, stirStyle=0, bowls=[];
+const counterTop=new THREE.Group();scene.add(counterTop);
+function prep(d){d.items.forEach(([name,c],i)=>{const g=new THREE.Group();g.position.set((i-(d.items.length-1)/2)*.8,-.17,2.6);counterTop.add(g);bowls[i]=g;
+  const w=mesh(new THREE.LatheGeometry([[0,0],[.22,0],[.35,.24],[.38,.25]].map(q=>new THREE.Vector2(q[0],q[1])),32),0xd8dbe0,0,0,0,g);Object.assign(w.material,{map:null,bumpMap:null,metalness:.9,roughness:.25,side:THREE.DoubleSide});
+  mesh(Cyl(.29,.22,.1),c,0,.13,0,g);
+  for(let k=0;k<9;k++){const a=k*2.4,r=Math.sqrt(k/9)*.23;mesh(rough(Ball(.075),.15),c,Math.cos(a)*r,.21,Math.sin(a)*r,g)}})}
+function extras(){const sweet=dish.look==='balls'||/halwa|Kheer|lassi|chai/.test(dish.name);
+  if(sweet)for(let i=0;i<10;i++){const a=i*.63,m=mesh(Ball(.1),0xe0406a,Math.cos(a)*1.9,.62,Math.sin(a)*1.9,served);m.scale.set(1.2,.15,.8);m.rotation.y=i}
+  else{const l=mesh(new THREE.SphereGeometry(.3,24,12,0,2),0xf4e03a,-1.3,.65,-1.2,served);l.material.side=THREE.DoubleSide;const c=mesh(Cyl(.03,.11,.8),0x2f8f2a,1.3,.66,-1.2,served);c.rotation.set(0,.7,1.57)}}
+const shine=(c,r=.15)=>new THREE.MeshPhysicalMaterial({color:c,roughness:r,clearcoat:1,clearcoatRoughness:.1,bumpMap:grainTex,bumpScale:.012});
+function lathe(pts,c,metal,y){const m=mesh(new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),64),c,0,y,0,served);Object.assign(m.material,{metalness:metal,roughness:.25,side:THREE.DoubleSide,map:null,bumpMap:null});return m}
+function scatter(n,geo,c,place){const im=new THREE.InstancedMesh(geo,mat(c),n),o=new THREE.Object3D();for(let i=0;i<n;i++){place(o,i);o.updateMatrix();im.setMatrixAt(i,o.matrix)}im.castShadow=true;served.add(im)}
+const onTop=(rad,y)=>o=>{const a=Math.random()*6.28,r=Math.sqrt(Math.random())*rad;o.position.set(Math.cos(a)*r,y,Math.sin(a)*r);o.rotation.set(Math.random(),Math.random()*6,Math.random())};
+const leaves=(rad,y)=>scatter(24,new THREE.CircleGeometry(.09,7),0x2f7d32,o=>{onTop(rad,y)(o);o.rotation.x=-1.4});
+function chutney(x,z,c){lathe([[0,0],[.3,0],[.45,.35],[.5,.36]],0xd0d4d8,.9,.5).position.set(x,.5,z);mesh(Cyl(.4,.34,.1),c,x,.72,z,served)}
+function plate(){
+  pan.visible=false;
+  if(plateStyle===1){const l=mesh(Cyl(2.25,2.2,.06),0x2f7d32,0,.42,0,served);l.scale.set(1.25,1,.85);mesh(Box(5.4,.03,.07),0x9ccc65,0,.46,0,served)}
+  else lathe([[0,0],[1.9,0],[2.15,.22],[2.25,.22]],[0xd8dbe0,0,0xc0763a,0x2456a6][plateStyle],plateStyle===3?.2:.9,.35);
+  extras();
+  const L=dish.look;
+  if(L==='chai'){
+    const g=lathe([[0,0],[.55,0],[.8,1.6]],0xdff3ff,.1,.42);g.material.metalness=.95;g.material.color.set(0xd5dae0);
+    mesh(Cyl(.72,.54,1.25),dish.liquid||0xb9794a,0,1.07,0,served);
+    mesh(Cyl(.71,.71,.04),dish.liquid||0xd9a776,0,1.71,0,served);
+  }else if(L==='dosa'){
+    const t=tex(g=>{g.fillStyle='#d9922f';g.fillRect(0,0,256,256);for(let i=0;i<500;i++){g.fillStyle=['rgba(120,55,5,.35)','rgba(250,210,120,.4)'][i%2];g.beginPath();g.arc(Math.random()*256,Math.random()*256,Math.random()*9,0,7);g.fill()}},2,2);
+    const d=mesh(new THREE.CylinderGeometry(.5,.62,3.6,48,8,true),0xffffff,0,1,0,served);d.rotation.z=1.57;Object.assign(d.material,{map:t,bumpMap:t,side:THREE.DoubleSide,roughness:.35});
+    chutney(1,1.2,0xf1ead2);chutney(-1,1.2,0x5f8f2a);
+  }else if(L==='samosa'){
+    [[-.8,-.3],[.8,-.3],[0,.7]].forEach(([x,z],i)=>{const m=mesh(rough(new THREE.ConeGeometry(.85,1.25,3,12),.025),dish.base,x,1.02,z,served);m.rotation.y=i*2.1;m.material.roughness=.4});
+    chutney(1.4,.9,0x5f8f2a);chutney(-1.4,.9,0x7a2410);
+  }else if(L==='idli'){
+    [[-.75,-.55],[.75,-.55],[0,.45]].forEach(p=>mesh(rough(Ball(.68),.025),0xfbf7ec,p[0],.65,p[1],served).scale.y=.45);
+    chutney(1.4,.8,0x5f8f2a);chutney(-1.4,.8,0xc1440e);
+  }else if(L==='mound'){
+    mesh(rough(new THREE.SphereGeometry(1.3,64,32,0,6.3,0,1.57),.03),dish.base,0,.45,0,served).scale.y=.75;
+    scatter(1100,Ball(.04),dish.base,(o,i)=>{const u=Math.random(),a=Math.random()*6.28,q=Math.sqrt(1-u*u);o.position.set(1.33*q*Math.cos(a),.45+u,1.33*q*Math.sin(a));o.rotation.set(Math.random()*3,Math.random()*3,0);o.scale.set(2.4,.8,.8)});
+    [0xff7a1a,0x4caf50,0xc66b9e].forEach(c=>scatter(14,rough(Ball(.09),.2),c,o=>{const u=.3+Math.random()*.7,a=Math.random()*6.28,q=Math.sqrt(1-u*u);o.position.set(1.36*q*Math.cos(a),.47+u,1.36*q*Math.sin(a))}));
+    leaves(.6,1.48);
+  }else if(L==='curry'){
+    lathe([[0,0],[.9,0],[1.4,.35],[1.55,.9],[1.66,.95]],0xb87333,1,.42);
+    const top=mesh(Cyl(1.47,1.3,.3),dish.base,0,1.07,0,served);top.material=shine(dish.base,.3);
+    for(let i=0;i<22;i++){const a=i*2.4,t=Math.sqrt(i/22)*1.2;mesh(rough(/paneer|Pav/i.test(dish.name)?rbox(.28,.2,.28,.07):Ball(.14),.1),dish.chunk,Math.cos(a)*t,1.22,Math.sin(a)*t,served).rotation.y=a}
+    const sw=mesh(new THREE.TorusGeometry(.55,.035,8,48,4.6),0xfff6e8,0,1.25,0,served);sw.rotation.x=1.57;
+    leaves(1.2,1.34);
+  }else{
+    lathe([[0,0],[1,0],[1.5,.5],[1.6,.55]],0xd8dbe0,.9,.42);
+    mesh(Cyl(1.3,1.1,.15),dish.syrup,0,.68,0,served).material=shine(dish.syrup,.05);
+    [[0,0],[.78,.3],[-.78,.3],[.4,-.7],[-.4,-.7],[0,.82]].forEach(p=>mesh(rough(Ball(.43),.02),dish.ball,p[0],1,p[1],served).material=shine(dish.ball));
+    scatter(30,Box(.09,.02,.04),0x8fbf4a,onTop(.8,1.42));
+  }
+}
+const puffTex=tex(g=>{const r=g.createRadialGradient(128,128,0,128,128,128);r.addColorStop(0,'rgba(255,255,255,.6)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,256,256)},1,1);
+const steam=Array.from({length:18},()=>{const m=new THREE.Sprite(new THREE.SpriteMaterial({map:puffTex,transparent:true,depthWrite:false}));scene.add(m);return m});
+// Sounds
+let ac;
+function beep(f){if(!sound)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.1,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.2)}catch(e){}}
+
+// Game
+let dish, step=0, score=0, best=0, state='menu', heat=20, done=0, burn=0;
+try{best=+localStorage.getItem('rasoiBest')||0}catch(e){}
+function hud(){$('score').textContent='Score '+score;$('best').textContent='Best '+best}
+function button(label,fn,parent){const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);parent.appendChild(b);return b}
+function screen(html){panel.innerHTML=html+'<div class="grid"></div>';return panel.querySelector('.grid')}
+
+function home(){
+  order=null; state='menu'; clearFood(); score=0; hud();
+  dish=DISHES[Math.random()*DISHES.length|0]; plate();
+  const g=screen('<div class="hero"><h1>Rasoi Star</h1><p>'+DISHES.length+' dishes from across India</p></div><p>Today’s special: <b>'+dish.name+'</b> from '+dish.from+'</p>');
+  const cycle=(label,list,get,set)=>button(label+': '+list[get()],b=>{set((get()+1)%list.length);b.textContent=label+': '+list[get()]},g);
+  button('📖 Story mode',story,g); button('▶ Free cooking',menu,g); button('⭐ Cook the special',()=>start(dish),g);
+  button('Kitchen: '+THEMES[theme].name,b=>{theme=(theme+1)%THEMES.length;applyTheme();b.textContent='Kitchen: '+THEMES[theme].name;try{localStorage.setItem('rasoiTheme',theme)}catch(e){}},g);
+  button(sound?'🔊 Sound on':'🔇 Sound off',b=>{sound=!sound;b.textContent=sound?'🔊 Sound on':'🔇 Sound off'},g);
+  cycle('Flame',FLAMES.map(f=>f[0]),()=>flameStyle,v=>{flameStyle=v;flames.forEach((f,i)=>{const c=FLAMES[v][i%2+1];f.material.color.set(c);f.material.emissive.set(c)})});
+  cycle('Stir',STIRS,()=>stirStyle,v=>stirStyle=v);
+  cycle('Plate',PLATES,()=>plateStyle,v=>{plateStyle=v;served.clear();plate()});
+  button('How to play',()=>{const h=screen('<p>Pick a dish, add ingredients in order, then follow each step: choose Low, Medium or High flame and tap the action button. Avoid too much heat to earn 3 stars.</p>');button('Back',home,h)},g);
+}
+function menu(){
+  order=null; state='menu'; clearFood(); score=0; hud();
+  const g=screen('<h1>Rasoi Star</h1><p>Namaste, chef! What will you cook today?</p>');
+  DISHES.forEach(d=>button(d.name+' ('+d.from+')',()=>start(d),g));
+  button('🏠 Home',home,g);
+}
+function start(d){
+  dish=d; step=0; score=0; state='add'; clearFood(); hud();
+  const g=screen('<p id="msg"></p>');
+  const next=()=>$('msg').textContent='Add '+d.items[step][0]+' ('+(step+1)+' of '+d.items.length+')';
+  [...d.items].sort(()=>Math.random()-.5).forEach(it=>button(it[0],b=>{
+    if(state!=='add')return;
+    if(it!==d.items[step]){score=Math.max(0,score-5);beep(150);hud();$('msg').textContent='Oops! We need '+d.items[step][0]+' first.';return}
+    b.disabled=true; bowls[d.items.indexOf(it)].visible=false; score+=20; beep(400+step*90); drop(it[1],it[0]); hud();
+    food.visible=true; if(step===0)food.material.color.set(it[1]); else food.material.color.lerp(new THREE.Color(it[1]),.35);
+    if(++step===d.items.length){state='wait';setTimeout(cook,900)}else next();
+  },g).style.borderBottom='6px solid #'+it[1].toString(16).padStart(6,'0'));
+  next(); prep(d); button('← Back',menu,g);
+}
+// each step: instruction, flame (0 none, 1 low, 2 medium, 3 high), action, taps
+const STYLES={
+ boil:['pot',[['Bring it to a boil',3,'Stir',2],['Simmer gently',1,'Stir',3]]],
+ tawa:['tawa',[['Spread the batter',2,'Spread',3],['Crisp the base',3,'Flip',1],['Fold the dosa',1,'Fold',1]]],
+ steam:['pot',[['Boil the water',3,'Close lid',1],['Steam the idlis',2,'Check',2]]],
+ fry:['kadai',[['Heat the oil',2,'Slide in',3],['Fry till golden',2,'Turn',5]]],
+ dum:['pot',[['Fry the masala',3,'Toss',3],['Seal the pot',2,'Close lid',1],['Dum cook slowly',1,'Check',2]]],
+ saute:['kadai',[['Crackle the tadka',3,'Toss',3],['Cook the masala',2,'Stir',3],['Simmer to finish',1,'Stir',2]]],
+ slow:['pot',[['Warm it up',2,'Stir',3],['Thicken slowly',1,'Stir',5]]],
+ blend:['jar',[['Blend till frothy',0,'Blend',10]]]
+};
+function styleOf(d){const is=l=>l.split(',').includes(d.name);return STYLES[is('Masala chai,Dal tadka,Sambar,Khichdi')?'boil':is('Masala dosa')?'tawa':is('Idli')?'steam':is('Samosa,Gulab jamun')?'fry':is('Veg biryani')?'dum':is('Kheer,Carrot halwa,Rasgulla')?'slow':is('Mango lassi')?'blend':'saute']}
+const NAMES=['Off','Low','Medium','High'];
+function vessel(pts,c,metal){const m=mesh(new THREE.LatheGeometry(pts.map(q=>new THREE.Vector2(q[0],q[1])),64),c,0,0,0,pan);Object.assign(m.material,{map:null,bumpMap:null,metalness:metal,roughness:.28,side:THREE.DoubleSide});return m}
+const gear={pot:vessel([[1.35,0],[1.72,.15],[1.75,1],[1.88,1.08],[1.72,1.1],[1.66,1],[1.64,.2]],0xc9ced6,.9),
+ kadai:vessel([[1,0],[1.6,.3],[1.95,.85],[2.08,.88],[1.9,.95],[1.82,.85],[1.5,.38]],0x2a2a30,.75),
+ jar:vessel([[1.2,0],[1.5,.2],[1.7,1.3],[1.85,1.4],[1.66,1.4],[1.55,1.25]],0xd5dae0,.95)};
+const lid=new THREE.Group();pan.add(lid);
+{const d=mesh(new THREE.SphereGeometry(1.78,48,16,0,6.3,0,1.57),0xbfc5cd,0,1.05,0,lid);d.scale.y=.4;Object.assign(d.material,{map:null,bumpMap:null,metalness:.9,roughness:.25});mesh(Ball(.22),0x222226,0,1.85,0,lid)}
+const bubbles=Array.from({length:26},()=>{const m=mesh(Ball(.09),0xffffff,0,0,0,pan);m.material.roughness=.1;m.visible=false;return m});
+let fire=0, level=0, si=0, taps=0, held=0, anim=0, act='';
+function resetGear(){
+  const type=dish&&state==='add'?styleOf(dish)[0]:'';
+  for(const k in gear)gear[k].visible=k===type;
+  level=type==='pot'||type==='jar'?.45:type==='kadai'?.2:0;
+  lid.visible=false; bubbles.forEach(b=>b.visible=false); fire=0; anim=0;
+  food.position.y=.15+level; food.rotation.set(0,0,0); food.scale.set(1,1,1);
+}
+function cook(){
+  if(state!=='wait')return;
+  state='cook'; si=0; taps=0; held=0; done=0; burn=0; fire=0;
+  const steps=styleOf(dish)[1], blend=steps[0][1]===0;
+  const g=screen('<p id="msg"></p><p id="flame"></p><progress id="prog" max="100" value="0"></progress>');
+  if(!blend)NAMES.forEach((n,i)=>button(n,()=>{fire=i;beep(200+i*90)},g));
+  const main=button(steps[0][2],()=>{
+    const st=steps[si];
+    if(anim>0)return;
+    if(fire!==st[1]){beep(150);$('flame').textContent='Set the flame to '+NAMES[st[1]]+' first.';anim=.5;act='';return}
+    if(taps>=st[3])return;
+    taps++; act=st[2]; anim=blend?.25:.8; beep(350+taps*60);
+    if(act==='Close lid')lid.visible=true;
+    if(act==='Check')lid.visible=!lid.visible;
+    if(act==='Toss'||act==='Turn'||act==='Slide in')bits.forEach(b=>b.userData.v=-2-Math.random()*2.5);
+  },g);
+  main.id='main';
+  button('← Back',menu,g);
+}
+// Story mode
+const PEOPLE=[['Meena aunty','Guests just arrived!','Masala chai'],['Arjun','Exam tomorrow, I need energy.','Masala dosa'],['Fatima','It is family dinner night.','Veg biryani'],['Lakshmi paati','Something soft, kanna.','Idli'],['Simran','Birthday treat for my brother!','Gulab jamun'],['Joseph uncle','Office lunch, make it hearty.','Sambar'],['Priya','So hot today!','Mango lassi'],['Rohan','Rainy evening cravings.','Samosa'],['Ananya','Please send my favourite.','Paneer butter masala'],['Dadi','Sweet for the puja, beta.','Kheer']];
+// packs that suit each kind of food
+const PACKS={drink:['Sealed cup','Flask'],curry:['Leak-proof tub','Clay handi'],rice:['Round bucket','Foil box'],tiffin:['Paper box','Banana leaf wrap'],sweet:['Gift sweet box','Leak-proof tub']};
+const kind=d=>d.look==='chai'?'drink':d.look==='curry'?'curry':d.look==='mound'?'rice':d.look==='balls'?'sweet':'tiffin';
+let order=null, ride=0, day=0, coins=0;
+try{day=+localStorage.getItem('rasoiDay')||0;coins=+localStorage.getItem('rasoiCoins')||0}catch(e){}
+function story(){
+  menu();
+  const g=screen(day?'<h1>Day '+(day+1)+'</h1><p>Your tiffin kitchen is getting famous. Coins: '+coins+'</p>':'<h1>Amma’s kitchen</h1><p>Amma’s old tiffin shop is yours now. Cook for the neighbourhood and make it famous again!</p>');
+  button('Open the shop',ring,g); button('Hire delivery boy (150 coins). Team: '+crew.length,hire,g); button('🏠 Home',home,g);
+}
+function ring(){board()}
+function oldRing(){
+  menu(); const [who,why,name]=PEOPLE[day%PEOPLE.length], d=DISHES.find(x=>x.name===name), pack=PACKS[kind(d)][day/PEOPLE.length&1];
+  [880,1175,880].forEach((f,i)=>setTimeout(()=>beep(f),i*130));
+  const g=screen('<p>🔔 New order #'+(101+day)+'</p><div class="msg"><b>'+who+'</b><br>'+why+' One '+name.toLowerCase()+', packed in a '+pack.toLowerCase()+', please.</div>');
+  button('Accept order',()=>{start(d);order={who,pack,d}},g); button('🏠 Home',home,g);
+}
+function ready(stars){
+  if(!order.added){const x=screen('<p>'+order.who+' asked for: <b>'+order.extra+'</b>. What goes in the bag?</p>');EXTRAS.forEach(e=>button(e,()=>{order.added=e;ready(stars)},x));return}
+  const g=screen('<p>✅ Food is ready for '+order.who+'</p><p>Which parcel did they ask for?</p>');
+  const list=[...new Set([...PACKS[kind(dish)],'Paper box','Sealed cup','Foil box','Clay handi'])].slice(0,4).sort(()=>Math.random()-.5);
+  list.forEach(n=>button(n,()=>pack(n,stars),g));
+}
+function parcel(n){
+  served.clear(); const add=(geo,c,y,metal=0)=>{const m=mesh(geo,c,0,y,0,served);Object.assign(m.material,{map:null,bumpMap:null,metalness:metal,roughness:.35});return m};
+  if(n==='Sealed cup'){add(Cyl(.8,.6,1.6),0xf4e2c6,1.2);add(Cyl(.86,.86,.18),0x6b3f22,2.1)}
+  else if(n==='Flask'){add(Cyl(.65,.65,2),0xc9ced6,1.4,.9);add(Cyl(.4,.5,.5),0xd6176e,2.65)}
+  else if(n==='Leak-proof tub'){add(Cyl(1.3,1.1,1.1),0xf5f5f5,1);add(Cyl(1.4,1.4,.2),0xd62828,1.65)}
+  else if(n==='Clay handi'){add(Ball(1.15),0xa4522d,1.35).scale.y=.8;add(Cyl(.8,.8,.25),0xf2c879,2.3)}
+  else if(n==='Round bucket'){add(Cyl(1.4,1.05,1.5),0xc1121f,1.2);add(Cyl(1.48,1.48,.2),0xffd166,2.05)}
+  else{const leaf=n==='Banana leaf wrap', foil=n==='Foil box', gift=n==='Gift sweet box';
+    add(rbox(2.8,.9,1.8,.15),leaf?0x2f7d32:foil?0xd5dae0:gift?0x8e1b5c:0xc99b65,.9,foil?.9:0);
+    add(rbox(.2,.96,1.86,.05),leaf?0xd9b36c:gift?0xffc21a:0xd62828,.9)}
+  add(rbox(.9,.5,.06,.02),0xffffff,1.1).position.z=n.includes('box')||n.includes('leaf')?.95:1.45;
+}
+function pack(n,stars){
+  const best=n===order.pack, fine=PACKS[kind(dish)].includes(n);
+  parcel(n); beep(600);
+  const g=screen('<p>'+n+' packed and labelled for '+order.who+'.</p>');
+  button('🛵 Send parcel',()=>deliver(stars,best,fine),g); button('Change parcel',()=>ready(stars),g);
+}
+// Delivery team: each entry is the time that boy is free again
+let crew=[0], job=0;
+try{crew=Array(Math.max(1,+localStorage.getItem('rasoiBoys')||1)).fill(0)}catch(e){}
+function save(){try{localStorage.setItem('rasoiDay',day);localStorage.setItem('rasoiCoins',coins);localStorage.setItem('rasoiBoys',crew.length)}catch(e){}}
+function hire(b){if(coins<150){b.textContent='Need 150 coins to hire';return}coins-=150;crew.push(0);save();b.textContent='Hired! Team of '+crew.length}
+function deliver(stars,best,fine){
+  const o=order, token=++job; order=null; let shown=false;
+  (function go(){
+    if(token!==job)return;
+    const i=crew.findIndex(x=>x<=Date.now());
+    if(i<0){
+      if(!shown){shown=true;const g=screen('<p>📦 Parcel is waiting. All delivery boys are out.</p><p>Next one back in <b id="sec"></b> seconds.</p>');button('Hire a boy (150 coins)',hire,g);button('🏠 Home (cancel order)',home,g)}
+      $('sec').textContent=Math.ceil((Math.min(...crew)-Date.now())/1000); setTimeout(go,500); return;
+    }
+    crew[i]=Date.now()+45000; dhand.position.x=-7; ride=1; screen('<p>🧑 Delivery boy '+(i+1)+' is at the pickup window…</p>');
+    setTimeout(()=>{if(token!==job)return; ride=2; beep(360); screen('<p>🛵 Parcel received. Out for delivery…</p>');
+      setTimeout(()=>{if(token!==job)return;
+        const pay=stars*20+(best?40:fine?20:0)+(o.added===o.extra?15:0); coins+=pay-15; const bonus=reward(fine&&best&&stars===3); day++; save(); beep(900);
+        const g=screen('<div class="msg"><b>'+o.who+'</b><br>'+(!fine?'The parcel leaked on the way!':!best?'Good food, but I asked for a different parcel.':stars===3?'Wah! Tasty and packed just right.':'Nice, but it tasted a little burnt.')+'</div><h1>'+'⭐'.repeat(Math.max(1,stars-(fine?0:1)))+'</h1><p>Order '+pay+' coins, salary −15, bonus '+bonus+', combo x'+combo+'. Total '+coins+'</p>');
+        button('Next order',ring,g); button('Hire a boy (150)',hire,g); button('🏠 Home',home,g);
+      },2200)},2200);
+  })();
+}
+// Hands
+function makeHand(parent,sleeve=0xfafafa){const h=new THREE.Group();parent.add(h);const skin=0xc68a62;
+  const part=(geo,x,y,z,c=skin,r=.55)=>{const m=mesh(geo,c,x,y,z,h);Object.assign(m.material,{map:null,bumpMap:null,roughness:r});return m};
+  part(rbox(.48,.5,.26,.12),0,0,0);
+  for(let i=0;i<4;i++){const x=-.18+i*.12,l=i===0||i===3?.9:1;
+    part(Ball(.066),x,-.23,.03);part(Cyl(.062,.056,.22*l),x,-.33,.07).rotation.x=-.4;part(Ball(.056),x,-.43*l,.11);
+    part(Cyl(.055,.048,.18*l),x,-.49*l,.18).rotation.x=-1;part(Ball(.048),x,-.53*l,.25);part(Ball(.033),x,-.5*l,.28,0xe9b8a4,.2)}
+  part(Cyl(.075,.09,.26),-.29,-.04,.08).rotation.z=-.9;part(Cyl(.06,.07,.22),-.38,-.2,.16).rotation.x=-.8;part(Ball(.06),-.39,-.28,.23);
+  part(Cyl(.17,.22,.4),0,.42,0);part(Cyl(.26,.26,.18),0,.68,0,sleeve);part(Cyl(.25,.33,1),0,1.25,0,sleeve);
+  [1,1.3].forEach(y=>part(Ball(.045),0,y,.29,0x222222,.2));
+  return h}
+const cookHand=makeHand(spoon); cookHand.position.set(0,1.75,-.1); cookHand.scale.setScalar(.8);
+const pourer=new THREE.Group(); scene.add(pourer); pourer.visible=false;
+const cup=mesh(Cyl(.42,.3,.65),0xd5dae0,0,0,0,pourer); Object.assign(cup.material,{map:null,bumpMap:null,metalness:.9,roughness:.2}); cup.rotation.z=1.1;
+const pourHand=makeHand(pourer); pourHand.position.set(.65,.05,.1); pourHand.rotation.z=-1.57; pourHand.scale.setScalar(.8);
+const stream=mesh(new THREE.CylinderGeometry(.07,.11,1,16),0xffffff,0,0,0); stream.visible=false; Object.assign(stream.material,{map:null,bumpMap:null,roughness:.05});
+let pourT=0, wet=false;
+function pourShow(color,liquid){pourT=1.1;pourer.visible=true;stream.visible=liquid;stream.material.color.set(color);if(liquid)wet=true}
+// liquid surface with ripples
+const surf=new THREE.Mesh(new THREE.RingGeometry(.001,1.48,64,14),new THREE.MeshPhysicalMaterial({roughness:.08,clearcoat:1,side:THREE.DoubleSide}));
+surf.rotation.x=-Math.PI/2; surf.position.y=.17; surf.receiveShadow=true; food.add(surf);
+function animateLiquid(dt,t){
+  pourT=Math.max(0,pourT-dt); if(!pourT)pourer.visible=stream.visible=false;
+  pourer.position.set(.85,3+Math.sin(pourT*3)*.15,0);
+  const bottom=.9+level, top=2.9; stream.position.set(.35,(top+bottom)/2,0); stream.scale.set(1+.15*Math.sin(t*30),top-bottom,1);
+  surf.visible=wet; if(!wet)return; surf.material.color.copy(food.material.color);
+  const q=surf.geometry.attributes.position, amp=pourT?.08:state==='cook'&&fire?.015*fire:.008;
+  for(let i=0;i<q.count;i++){const r=Math.hypot(q.getX(i),q.getY(i));q.setZ(i,Math.sin(r*9-t*7)*amp*(1.6-r))}
+  surf.geometry.computeVertexNormals();
+}
+// delivery boy on his scooter
+const rider=new THREE.Group(); scene.add(rider); rider.visible=false; rider.position.set(-8,0,1.2);
+[[-.6,.3],[.75,.3]].forEach(([x,y])=>mesh(new THREE.TorusGeometry(.32,.13,16,32),0x17171a,x,y,0,rider));
+mesh(rbox(1.7,.3,.55,.12),0xff7a18,.05,.55,0,rider); mesh(Cyl(.07,.07,.9),0x444444,.75,1,0,rider);
+[-.18,.18].forEach(z=>mesh(Cyl(.12,.1,.7),0x243b6b,.15,.95,z,rider));
+mesh(Cyl(.3,.25,.8),0xff7a18,-.05,1.65,0,rider); mesh(Ball(.29),0xc98d63,0,2.35,0,rider);
+mesh(new THREE.SphereGeometry(.34,32,16,0,6.3,0,1.6),0xd6176e,0,2.42,0,rider);
+[-.06,.14].forEach(z=>mesh(Ball(.035),0x111111,.27,2.38,z-.04,rider));
+mesh(rbox(.55,.7,.65,.1),0xc1121f,-.55,1.7,0,rider);
+const arm=mesh(Cyl(.09,.08,.75),0xc98d63,.35,1.65,.28,rider); arm.rotation.z=1.2;
+// Pickup window: the delivery person stays outside, only a hand reaches in
+[0.35,2.5].forEach(y=>mesh(rbox(.25,.18,2,.05),0x6b3f22,-4.1,y,.2));
+[-.75,1.15].forEach(z=>mesh(rbox(.25,2.3,.18,.05),0x6b3f22,-4.1,1.4,z));
+const dhand=new THREE.Group();scene.add(dhand);makeHand(dhand,0xff7a18).rotation.z=1.57;dhand.position.set(-7,1.2,.3);dhand.visible=false;
+// Shop (owner view)
+let view='kitchen', onBoard=false, queue=[], k2=null, serial=0, sig='';
+const NAMES_S=['Amma’s Kitchen','Rasoi Star','Spice Junction','Tiffin Ghar'],AWN=[0xd62828,0x007f86,0x6a1b9a,0xf4a300],FLOOR=[0xc9a27a,0x8d99ae,0xa44a3f,0x6b8f71],DECOR=['Lanterns','Plants','Both'];
+let cfg={name:0,awn:0,floor:0,decor:2};
+try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('rasoiShop')))}catch(e){}
+const shop=new THREE.Group();shop.position.x=80;scene.add(shop);scene.add(sun.target);
+let chefs=[];
+function at(geo,c,x,y,z,par=shop){return mesh(geo,c,x,y,z,par)}
+function person(x,z,c,chef){const g=new THREE.Group();g.position.set(x,0,z);shop.add(g);
+  [-.18,.18].forEach(d=>at(Cyl(.13,.11,.8),0x2b2d42,d,.4,0,g));at(Cyl(.34,.3,1),c,0,1.3,0,g);at(Ball(.33),0xc68a62,0,2.15,0,g);
+  [-.11,.11].forEach(d=>at(Ball(.04),0x111111,d,2.2,.3,g));
+  if(chef){at(Cyl(.3,.24,.45),0xffffff,0,2.6,0,g);at(Ball(.33),0xffffff,0,2.85,0,g).scale.y=.55}else at(Ball(.34),0x2a150a,0,2.28,-.08,g);
+  g.arms=[-.45,.45].map(d=>{const a=at(Cyl(.1,.09,.85),c,d,1.45,.15,g);a.rotation.x=-.6;return a});return g}
+function buildShop(){
+  shop.clear(); chefs=[];
+  at(rbox(17,.3,11,.1),FLOOR[cfg.floor],0,-.15,0); at(rbox(17,4.5,.3,.1),0xf3e3c3,0,2.2,-5.4);
+  [-4,4].forEach((x,i)=>{                                   // two kitchens
+    at(rbox(5,1.2,1.6,.1),0x8a5230,x,.6,-3);at(rbox(5.2,.15,1.8,.05),0xd9d6d0,x,1.28,-3);
+    [-1.2,1.2].forEach(d=>{at(Cyl(.55,.55,.12),0x222228,x+d,1.4,-3);at(Cyl(.55,.45,.6),0xc9ced6,x+d,1.75,-3)});
+    at(rbox(3,.6,1.2,.1),0xb9bec6,x,4,-4.6); chefs[i]=person(x,-4.3,0xffffff,true)});
+  at(rbox(.2,1.8,3,.05),0xb9bec6,0,.9,-3.6);
+  [-5.2,5.2].forEach(x=>at(rbox(6,1.3,.8,.1),0x6b3f22,x,.65,1.2));       // front counter with pickup window
+  [-2.3,2.3].forEach(x=>at(Cyl(.1,.1,4),0x6b3f22,x,2,1.2));
+  for(let i=0;i<16;i++){const m=at(rbox(1,.12,1.4,.04),i%2?0xffffff:AWN[cfg.awn],-7.5+i,4.1,1.6);m.rotation.x=.35}
+  const t=tex(g=>{g.fillStyle='#3b1147';g.fillRect(0,0,256,256);g.fillStyle='#ffd166';g.font='bold 34px sans-serif';g.textAlign='center';g.fillText(NAMES_S[cfg.name],128,140)},1,1);
+  const sign=at(new THREE.PlaneGeometry(6,1.6),0xffffff,0,5.2,1.3);sign.material=new THREE.MeshBasicMaterial({map:t});
+  [-5,5].forEach((x,i)=>{at(Cyl(.8,.8,.12),0x9b6a3c,x,1,3.8);at(Cyl(.1,.2,1),0x444444,x,.5,3.8);person(x-1.2,3.8,[0x2a9d8f,0xe76f51][i]);person(x+1.2,3.8,[0x457b9d,0xc2185b][i])});
+  if(cfg.decor!==1)for(let i=-6;i<=6;i+=3){const l=at(Ball(.3),0xffb703,i,3.4,1.9);l.material.emissive.set(0xff8800);l.scale.y=1.25}
+  if(cfg.decor)[-7.8,-2.9,2.9,7.8].forEach(x=>{at(Cyl(.4,.3,.6),0xa4522d,x,.3,2.2);at(rough(Ball(.6),.2),0x2f7d32,x,1.1,2.2)});
+  street();
+  crew.forEach((_,i)=>{const r=rider.clone();r.visible=true;r.position.set(-1.6+(i%4)*2,0,5+(i/4|0)*.8);r.scale.setScalar(.8);shop.add(r)});
+}
+function newOrder(){const [who,why,name]=PEOPLE[(day+serial)%PEOPLE.length],d=DISHES.find(x=>x.name===name),n=101+serial++;
+  queue.push({until:Date.now()+180000,n,who,why,d,pack:PACKS[kind(d)][n%2],extra:EXTRAS[n%EXTRAS.length]});beep(880);setTimeout(()=>beep(1175),140)}
+const EXTRAS=['Birthday note','Spoon and napkin','Extra hot seal','No plastic cutlery'];
+function board(){
+  menu(); view='shop'; onBoard=true; buildShop(); if(!queue.length)newOrder(); render();
+}
+function render(){
+  sig=queue.length+'/'+(k2?k2.o.n:0)+'/'+coins;
+  const g=screen('<p><b>'+NAMES_S[cfg.name]+'</b>. Coins '+coins+', delivery team '+crew.length+'</p><p>Kitchen 2: '+(k2?'cooking '+k2.o.d.name+' for '+k2.o.who:'free')+'</p><div id="list"></div>');
+  queue.forEach(o=>{const row=document.createElement('div');row.className='msg';row.innerHTML='<b>#'+o.n+' '+o.who+'</b>: '+o.d.name+', '+o.pack.toLowerCase()+', '+o.extra.toLowerCase()+'<br><progress id="t'+o.n+'" max="180" value="180"></progress><br>';$('list').appendChild(row);
+    const take=()=>queue.splice(queue.indexOf(o),1);
+    button('I will cook',()=>{take();start(o.d);order=o},row);
+    button('Kitchen 2',b=>{if(k2){b.textContent='Kitchen 2 is busy';return}take();k2={o,until:Date.now()+(up.fast?15000:25000)};render()},row);});
+  button('Hire boy (150)',b=>{hire(b);buildShop()},g);button('Customize shop',customize,g);button('Upgrades',upgrades,g);button('🏠 Home',home,g);
+}
+function customize(){
+  onBoard=false; const g=screen('<p>Design your shop</p>');
+  [['Name','name',NAMES_S],['Awning','awn',['Red','Teal','Purple','Saffron']],['Floor','floor',['Wood','Slate','Brick','Green']],['Decor','decor',DECOR],['Time of day','sky',TIMES]].forEach(([l,k,list])=>button(l+': '+list[cfg[k]||0],b=>{cfg[k]=((cfg[k]||0)+1)%list.length;b.textContent=l+': '+list[cfg[k]];setSky();buildShop();try{localStorage.setItem('rasoiShop',JSON.stringify(cfg))}catch(e){}},g));
+  button('Back to orders',board,g);
+}
+setInterval(()=>{
+  if(!serial)return;
+  const n=queue.length;queue=queue.filter(o=>o.until>Date.now());if(queue.length<n){combo=0;beep(150)}
+  queue.forEach(o=>{const e=$('t'+o.n);if(e)e.value=(o.until-Date.now())/1000});
+  if(queue.length<3&&Math.random()<.06)newOrder();
+  if(k2&&Date.now()>=k2.until){const i=crew.findIndex(x=>x<=Date.now());if(i>=0){crew[i]=Date.now()+45000;coins+=55;reward(true);day++;k2=null;save();beep(700)}}
+  if(onBoard&&sig!==queue.length+'/'+(k2?k2.o.n:0)+'/'+coins)render();
+},1000);
+// Window behind the stove
+const SKY={Morning:['#6ec6ff','#e6f7ff','#fff3a0'],Evening:['#5b3a8e','#ff9e5e','#ffd27a'],Night:['#0b1030','#2c3a70','#f4f4ff']}, TIMES=Object.keys(SKY);
+function viewTex(){const [a,b,sun_]=SKY[TIMES[cfg.sky||0]];return tex(g=>{const r=g.createLinearGradient(0,0,0,256);r.addColorStop(0,a);r.addColorStop(1,b);g.fillStyle=r;g.fillRect(0,0,256,256);
+  g.fillStyle=sun_;g.beginPath();g.arc(200,55,20,0,7);g.fill();
+  if(cfg.sky===2)for(let i=0;i<60;i++)g.fillRect(Math.random()*256,Math.random()*130,1.5,1.5);
+  ['#c97b63','#e0b084','#8aa1b8','#d8c3a5','#a5665a'].forEach((c,i)=>{const h=60+(i*37)%70,x=i*54-8;g.fillStyle=c;g.fillRect(x,230-h,46,h);g.fillStyle=cfg.sky?'#ffe08a':'#4a6275';for(let y=240-h;y<215;y+=18)for(let k=8;k<40;k+=16)g.fillRect(x+k,y,8,9)});
+  g.fillStyle='#3f7d3a';for(let i=0;i<22;i++){g.beginPath();g.arc(i*13,228+(i%3)*5,14+(i%4)*3,0,7);g.fill()}g.fillRect(0,232,256,24)},1,1)}
+const pane=new THREE.Mesh(new THREE.PlaneGeometry(5,2.8),new THREE.MeshBasicMaterial({toneMapped:false}));pane.position.set(0,1.55,-3.52);scene.add(pane);
+function setSky(){pane.material.map=viewTex();pane.material.needsUpdate=true}
+[[0,3,5.3,.18],[0,.12,5.6,.22],[-2.55,1.55,.18,3],[2.55,1.55,.18,3],[0,1.55,.09,2.9],[0,1.9,5,.08]].forEach(([x,y,w,h])=>mesh(rbox(w,h,.24,.03),0x7a4a25,x,y,-3.42));
+[-3,3].forEach(x=>{for(let i=0;i<5;i++)mesh(Cyl(.11,.17,2.9),0xd6176e,x+(i-2)*.18,1.6,-3.35+(i%2)*.07);mesh(rbox(1.1,.14,.3,.05),0xffc21a,x,1.3,-3.2)});
+[-1.8,1.9].forEach(x=>{mesh(Cyl(.2,.14,.3),0xa4522d,x,.36,-3.25);mesh(rough(Ball(.27),.25),0x2f7d32,x,.68,-3.25)});
+// upgrades, combo and daily goal
+let up={fast:0,stove:0,tips:0}, combo=0, served3=0;
+try{up=Object.assign(up,JSON.parse(localStorage.getItem('rasoiUp')))}catch(e){}
+function reward(perfect){combo=perfect?combo+1:0;served3++;const bonus=Math.min(combo,5)*10+(up.tips?20:0)+(served3%3===0?100:0);coins+=bonus;return bonus}
+function upgrades(){
+  onBoard=false; const g=screen('<p>Upgrades. Coins '+coins+'</p>');
+  [['fast','Faster Kitchen 2',200],['stove','Non-burn stove',250],['tips','Bigger tips',300]].forEach(([k,l,c])=>button(up[k]?l+' ✓':l+' ('+c+')',b=>{if(up[k])return;if(coins<c){b.textContent='Need '+c+' coins';return}coins-=c;up[k]=1;b.textContent=l+' ✓';save();try{localStorage.setItem('rasoiUp',JSON.stringify(up))}catch(e){}},g));
+  button('Back to orders',board,g);
+}
+// street around the shop
+function street(){
+  at(Box(40,.2,7),0x3c3f46,0,-.35,10);for(let x=-18;x<=18;x+=4)at(Box(2,.02,.2),0xffffff,x,-.23,10);
+  at(Box(40,.2,14),0x9c9486,0,-.4,0);
+  [[-13,7,0xe07a5f],[-12,5,0x81b29a],[12.5,6,0xf2cc8f],[14,8,0x577590]].forEach(([x,h,c],i)=>{const z=i%2?0:-5;at(rbox(4,h,3,.15),c,x,h/2,z);for(let y=1.3;y<h-.5;y+=1.6)[-1,1].forEach(d=>at(rbox(.8,.9,.12,.05),0xfff1b8,x+d,y,z+1.55))});
+  [-10,10].forEach(x=>{at(Cyl(.2,.3,2.4),0x6b3f22,x,1.2,6);[[0,3,1.1],[-.7,2.6,.8],[.7,2.6,.8]].forEach(([dx,y,r])=>at(rough(Ball(r),.15),0x2f7d32,x+dx,y,6))});
+  for(let i=0;i<24;i++)at(new THREE.ConeGeometry(.18,.4,3),[0xff595e,0xffca3a,0x1982c4,0x8ac926][i%4],-7.6+i*.66,3.45-Math.sin(i/23*3.14)*.35,2.35).rotation.x=Math.PI;
+  const t=tex(g=>{g.fillStyle='#222';g.fillRect(0,0,256,256);g.fillStyle='#fff';g.font='bold 30px sans-serif';['MENU','Masala dosa','Biryani','Idli','Masala chai'].forEach((n,i)=>g.fillText(n,28,48+i*44))},1,1);
+  at(new THREE.PlaneGeometry(2.2,2.4),0xffffff,0,2.6,-5.2).material=new THREE.MeshBasicMaterial({map:t});
+}
+function finish(){
+  state='end'; const stars=burn<1?3:burn<3?2:1;
+  score+=stars*50; if(score>best){best=score;try{localStorage.setItem('rasoiBest',best)}catch(e){}}
+  hud(); plate(); [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f),i*150));
+  if(order){ready(stars);return}
+  const g=screen('<h1>'+'⭐'.repeat(stars)+'</h1><p>'+['Tasty, but a bit burnt.','Very good cooking!','Wah! Perfect '+dish.name.toLowerCase()+'!'][stars-1]+'</p>');
+  button('Cook again',()=>start(dish),g);
+  button('Plate: '+PLATES[plateStyle],b=>{plateStyle=(plateStyle+1)%4;b.textContent='Plate: '+PLATES[plateStyle];served.clear();plate()},g); button('Menu',menu,g);
+}
+
+function resize(){
+  const w=innerWidth,h=innerHeight,a=w/h; R.setSize(w,h); cam.aspect=a;
+  const d=a<1?Math.min(1.9,1/a):1; cam.position.set(0,5.8*d,7.8*d); cam.lookAt(0,-.6,0);
+  cam.setViewOffset(w,h,0,h*.14,w,h); cam.updateProjectionMatrix();
+}
+addEventListener('resize',resize); resize();
+
+const clock=new THREE.Clock();
+(function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
+  anim=Math.max(0,anim-dt);
+  if(state==='cook'){
+    const steps=styleOf(dish)[1], st=steps[si], right=fire===st[1];
+    if(right)held=Math.min(3,held+dt);
+    if(fire>st[1]){burn+=dt*(up.stove?.25:.6);food.material.color.lerp(new THREE.Color(0x2a1608),dt*.07)}
+    else if(right)food.material.color.lerp(new THREE.Color(dish.base),dt*.25);
+    done=(si+(Math.min(taps/st[3],1)+held/3)/2)/steps.length*100; $('prog').value=done;
+    $('msg').textContent='Step '+(si+1)+' of '+steps.length+': '+st[0]+'. '+st[2]+' '+taps+'/'+st[3];
+    $('flame').textContent=st[1]?(fire>st[1]?'Too hot, it is burning!':right?'Flame is just right.':'Turn the flame to '+NAMES[st[1]]+'.'):'No flame needed.';
+    $('main').textContent=st[2];
+    const moving=anim>0&&['Stir','Spread','Blend'].includes(act);
+    spoon.visible=!lid.visible; spoon.position.set([Math.cos(t*9)*.8,Math.sin(t*9),Math.sin(t*6)][stirStyle],level,[Math.sin(t*9)*.8,Math.sin(t*2.3)*.8,Math.sin(t*12)*.5][stirStyle]); spoon.rotation.z=-.4+Math.sin(t*9)*.2;
+    if(!moving)spoon.position.set(.9,level+.1,.3);
+    if(moving)bits.forEach(b=>{const x=b.position.x,z=b.position.z,a=dt*(act==='Blend'?12:3);b.position.x=x*Math.cos(a)-z*Math.sin(a);b.position.z=x*Math.sin(a)+z*Math.cos(a)});
+    if(anim>0&&(act==='Flip'||act==='Fold')){const k=1-anim/.8;food.position.y=.15+level+Math.sin(k*3.14)*1.8;food.rotation.x=k*6.283}
+    else{food.rotation.x=0;food.position.y=.15+level}
+    if(act==='Fold'&&taps)food.scale.z=.5;
+    if(taps>=st[3]&&held>=3&&anim===0){if(++si>=steps.length)finish();else{taps=0;held=0;act=''}}
+  }
+  const boiling=state==='cook'&&fire>0&&gear.pot.visible||state==='cook'&&fire>0&&gear.kadai.visible;
+  bubbles.forEach((m,i)=>{m.visible=boiling;const k=(t*fire*.7+i*.37)%1,a=i*2.4,r=Math.sqrt((i+.5)/26)*1.35;m.position.set(Math.cos(a)*r,level+.22,Math.sin(a)*r);m.scale.setScalar(k*(.4+fire*.35))});
+  bits.forEach(b=>{const u=b.userData;if(b.position.y>u.floor+level||u.v<0){u.v+=9*dt;b.position.y=Math.max(u.floor+level,b.position.y-u.v*dt)}});
+  grate.visible=pan.visible&&!gear.jar.visible;
+  flames.forEach((f,i)=>{f.visible=grate.visible&&fire>0;const k=[0,.4,.9,1.6][fire];f.scale.set(.5+k*.4,k*(1+.2*Math.sin(t*14+i)),.5+k*.4)});
+  animateLiquid(dt,t); dhand.visible=ride>0;
+  if(ride===1){served.rotation.y=0;dhand.position.x=Math.min(-1.9,dhand.position.x+dt*3.2)}
+  else if(ride===2){dhand.position.x-=dt*4;served.position.x-=dt*4}
+  else served.rotation.y+=dt*.35;
+  steam.forEach((m,i)=>{const k=(t*.3+i/18)%1;m.visible=state==='cook'||state==='end';m.position.set(Math.sin(i*7+t)*.6*(1-k*.4),1.3+k*2.6,Math.cos(i*5)*.6);m.scale.setScalar(.4+k*1.3);m.material.opacity=.45*Math.sin(k*3.14)});
+  const far=view==='shop', d=innerWidth<innerHeight?Math.min(1.9,innerHeight/innerWidth):1;
+  scene.background.set(far?SKY[TIMES[cfg.sky||0]][0]:0x8ed8d2);
+  cam.position.set(far?80:0,(far?12:4.8)*d,(far?18:9)*d); cam.lookAt(far?80:0,.5,0);
+  sun.position.set((far?80:0)+4,8,5); sun.target.position.x=far?80:0;
+  if(far)chefs.forEach((c,i)=>c.arms[1].rotation.x=-1+(i===0||k2?Math.sin(t*8)*.4:0));
+  R.render(scene,cam);
+})();
+setSky(); home();
+</script>
+</body>
+</html>
